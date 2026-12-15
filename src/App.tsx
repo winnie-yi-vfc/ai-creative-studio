@@ -62,6 +62,7 @@ type Session = {
   answers: string[];
   question: number;
   prompt: string;
+  promptSourceDirty: boolean;
   briefDirty: boolean;
   copyDirty: boolean;
   copy: CopyField[];
@@ -260,6 +261,7 @@ const emptySession = (id = makeId()): Session => ({
   answers: [],
   question: 0,
   prompt: "",
+  promptSourceDirty: true,
   briefDirty: false,
   copyDirty: false,
   copy: [],
@@ -409,6 +411,10 @@ function normalizeSession(value: unknown, idOverride?: string): Session | null {
     ? raw.detailsGenerated
     : raw.panel === "questions" || raw.panel === "brief" || answers.length > 0 || versions.length > 0 ||
       (typeof raw.prompt === "string" && raw.prompt.length > 0);
+  const prompt = typeof raw.prompt === "string" && raw.prompt
+    ? raw.prompt
+    : versions.length ? makePrompt(input, answers) : "";
+  const promptSourceDirty = typeof raw.promptSourceDirty === "boolean" ? raw.promptSourceDirty : !prompt.trim();
   return {
     ...emptySession(idOverride || (typeof raw.id === "string" ? raw.id : makeId())),
     input,
@@ -418,9 +424,8 @@ function normalizeSession(value: unknown, idOverride?: string): Session | null {
     detailsGenerated,
     answers,
     question: Number.isInteger(raw.question) && Number(raw.question) >= 0 && Number(raw.question) < questions[input.kind].length ? Number(raw.question) : 0,
-    prompt: typeof raw.prompt === "string" && raw.prompt
-      ? raw.prompt
-      : versions.length ? makePrompt(input, answers) : "",
+    prompt,
+    promptSourceDirty,
     briefDirty: !!raw.briefDirty,
     copyDirty: !!raw.copyDirty,
     copy: selectedVersion?.copy ?? [],
@@ -493,7 +498,7 @@ function makePrompt(input: Input, answers: string[]) {
   const referenceNote = input.referenceImages.length
     ? `\n参考图片：${input.referenceImages.map((image, index) => `参考图${index + 1}${image.description.trim() ? `（${image.description.trim()}）` : ""}`).join("；")}；借鉴其构图和色彩。`
     : "";
-  return `为「${brandName(input)}」创作${kinds.find((k) => k.id === input.kind)!.label}的纯视觉画面。\n${styleLine}\n创作方向：${input.description.trim() || "结合品牌气质，以清晰构图、简洁色彩呈现。"}\n${questions[input.kind].map((q, i) => `${q.title} ${answers[i] || "由创作方向决定"}`).join("\n")}\n画面要求：不生成任何文字、字母或品牌标识；保持画面干净，为后续单独排版预留位置。${referenceNote}${input.styleReference ? "\n参考用户上传的视觉风格图片。" : ""}`;
+  return `为「${brandName(input)}」创作${kinds.find((k) => k.id === input.kind)!.label}的纯视觉画面。\n${styleLine}\n创作方向：${input.description.trim() || "结合品牌气质，以清晰构图、简洁色彩呈现。"}\n${questions[input.kind].map((q, i) => `${q.title} ${answers[i] || "由创作方向决定"}`).join("\n")}\n画面要求：不生成任何文字、字母或品牌标识；保持画面干净，为后续单独排版预留位置。${referenceNote}${input.style === "自定义风格" && input.styleReference ? "\n参考用户上传的视觉风格图片。" : ""}`;
 }
 function selectLoadingMessage(mode: "static" | "gif", input: Input) {
   if (mode === "gif") return "正在为这张静态作品制作动效版本…";
@@ -622,6 +627,7 @@ export default function App() {
   };
   const [loading, setLoading] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [promptLoading, setPromptLoading] = useState(false);
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
   const [uploadError, setUploadError] = useState("");
@@ -641,6 +647,7 @@ export default function App() {
   const pendingCompletion = useRef("");
   const generation = useRef(0);
   const detailTransition = useRef(0);
+  const promptTransition = useRef(0);
   const uploadGeneration = useRef(0);
   const uploadInput = useRef<HTMLInputElement>(null);
   const styleUploadInput = useRef<HTMLInputElement>(null);
@@ -666,6 +673,10 @@ export default function App() {
     }
   }, [workspace, recoveryAvailable]);
   useEffect(() => { workspaceRef.current = workspace; }, [workspace]);
+  useEffect(() => {
+    if (session.panel !== "brief" || !session.promptSourceDirty || promptLoading) return;
+    openPromptReview();
+  }, [session.id, session.panel, session.promptSourceDirty, promptLoading]);
   useEffect(() => {
     if (!selected || selected.input.kind === session.input.kind || previewOverrideId === selected.id) return;
     setSession((current) => current.selected === selected.id
@@ -708,6 +719,7 @@ export default function App() {
     () => () => {
       generation.current++;
       detailTransition.current++;
+      promptTransition.current++;
     },
     [],
   );
@@ -755,7 +767,7 @@ export default function App() {
         answers,
         detailsGenerated: kindChanged ? false : current.detailsGenerated,
         question: kindChanged ? 0 : current.question,
-        prompt: makePrompt(input, answers),
+        promptSourceDirty: true,
         briefDirty: true,
       };
     });
@@ -771,11 +783,38 @@ export default function App() {
     const projectId = workspaceRef.current.activeProjectId;
     setError("");
     setDetailLoading(true);
-    setSession((current) => ({ ...current, panel: "questions", detailsGenerated: true, question: 0 }));
+    setSession((current) => ({ ...current, panel: "questions", detailsGenerated: true, promptSourceDirty: true, question: 0 }));
     window.setTimeout(() => {
       if (token !== detailTransition.current || workspaceRef.current.activeProjectId !== projectId) return;
       setDetailLoading(false);
     }, 1250);
+  }
+  function openPromptReview() {
+    if (promptLoading) return;
+    if (!session.promptSourceDirty && session.prompt.trim()) {
+      setSession((current) => ({ ...current, panel: "brief" }));
+      return;
+    }
+    setError("");
+    const token = ++promptTransition.current;
+    const projectId = workspaceRef.current.activeProjectId;
+    setPromptLoading(true);
+    setSession((current) => ({ ...current, panel: "brief" }));
+    window.setTimeout(() => {
+      if (token !== promptTransition.current) return;
+      if (workspaceRef.current.activeProjectId !== projectId) {
+        setPromptLoading(false);
+        return;
+      }
+      setSession((current) => ({
+        ...current,
+        panel: "brief",
+        prompt: makePrompt(current.input, current.answers),
+        promptSourceDirty: false,
+        briefDirty: true,
+      }));
+      setPromptLoading(false);
+    }, 650);
   }
   function notice(message: string) {
     setToast(message);
@@ -795,6 +834,10 @@ export default function App() {
   async function generate(stage: "initial" | "final", alternate = false) {
     if (!brandName(session.input)) {
       setError("请填写品牌名称。");
+      return;
+    }
+    if (session.promptSourceDirty) {
+      openPromptReview();
       return;
     }
     if (!session.prompt.trim()) {
@@ -839,6 +882,7 @@ export default function App() {
           answers: s.answers,
           question: 0,
           prompt,
+          promptSourceDirty: false,
           briefDirty: false,
           copyDirty: false,
           staticConfirmed: false,
@@ -868,8 +912,9 @@ export default function App() {
         { length: Math.max(current.answers.length, index + 1) },
         (_, answerIndex) => answerIndex === index ? value : current.answers[answerIndex] || "",
       );
-      return { ...current, answers, prompt: "", briefDirty: true };
+      return { ...current, answers, promptSourceDirty: true, briefDirty: true };
     });
+    setError("");
   }
   async function upload(fileInput: File | FileList | undefined, target: "artwork" | "style" = "artwork") {
     const files = Array.from(fileInput instanceof File ? [fileInput] : fileInput ?? []);
@@ -930,13 +975,13 @@ export default function App() {
           styleReference: image.src,
           styleReferenceName: image.name,
         };
-        return { ...current, input, prompt: makePrompt(input, current.answers), briefDirty: true };
+        return { ...current, input, promptSourceDirty: true, briefDirty: true };
       });
       return;
     }
     setSession((current) => {
       const input = { ...current.input, referenceImages: [...current.input.referenceImages, ...uploaded] };
-      return { ...current, input, prompt: makePrompt(input, current.answers), briefDirty: true };
+      return { ...current, input, promptSourceDirty: true, briefDirty: true };
     });
   }
 
@@ -1129,7 +1174,9 @@ export default function App() {
   function newProject() {
     generation.current++;
     detailTransition.current++;
+    promptTransition.current++;
     uploadGeneration.current++;
+    setPromptLoading(false);
     setPreviewOverrideId("");
     pendingCompletion.current = "";
     document.title = baseTitle.current;
@@ -1160,7 +1207,9 @@ export default function App() {
     }
     generation.current++;
     detailTransition.current++;
+    promptTransition.current++;
     uploadGeneration.current++;
+    setPromptLoading(false);
     setPreviewOverrideId("");
     pendingCompletion.current = "";
     document.title = baseTitle.current;
@@ -1482,14 +1531,14 @@ export default function App() {
         <aside className="side-panel">
           <nav className="panel-tabs" aria-label="创作流程">
             <button
-              disabled={loading || detailLoading}
+              disabled={loading || detailLoading || promptLoading}
               className={session.panel === "input" && !detailLoading ? "active" : ""}
               onClick={() => setSession((s) => ({ ...s, panel: "input" }))}
             >
               创作方向
             </button>
             <button
-              disabled={loading || detailLoading}
+              disabled={loading || detailLoading || promptLoading}
               className={session.panel === "questions" ? "active" : ""}
               onClick={() => {
                 if (session.panel === "input" && !session.detailsGenerated) startDetailsGeneration();
@@ -1499,24 +1548,18 @@ export default function App() {
               完善细节
             </button>
             <button
-              disabled={loading || detailLoading || (session.panel === "input" && !hasCurrentKindVersion && !session.answers.length && !session.detailsGenerated)}
+              disabled={loading || detailLoading || promptLoading || (session.panel === "input" && !hasCurrentKindVersion && !session.answers.length && !session.detailsGenerated)}
               className={session.panel === "brief" ? "active" : ""}
-              onClick={() =>
-                setSession((s) => ({
-                  ...s,
-                  panel: "brief",
-                  prompt: s.prompt || makePrompt(s.input, s.answers),
-                }))
-              }
+              onClick={openPromptReview}
               aria-label="提示词"
             >
               <span aria-hidden="true">✨</span>提示词
             </button>
           </nav>
-          <fieldset className="panel-content" disabled={loading || detailLoading}>
-            {detailLoading ? (
+          <fieldset className="panel-content" disabled={loading || detailLoading || promptLoading}>
+            {detailLoading || promptLoading ? (
               <div className="panel-loading" role="status" aria-live="polite">
-                <p className="generation-message">正在根据创作方向生成细节问题…</p>
+                <p className="generation-message">{detailLoading ? "正在根据创作方向生成细节问题…" : "正在根据最新的创作方向和完善细节更新提示词…"}</p>
               </div>
             ) : session.panel === "input" ? (
               <>
@@ -1785,7 +1828,7 @@ export default function App() {
 
             ) : null}
           </fieldset>
-          {!detailLoading && <div className="panel-footer">
+          {!detailLoading && !promptLoading && <div className="panel-footer">
             {error && (
               <div role="alert" className="error-box">
                 <span>{error}</span>
@@ -1806,17 +1849,13 @@ export default function App() {
               <>
                 <button
                   className="button primary full"
-                  disabled={loading || detailLoading}
+                  disabled={loading || detailLoading || promptLoading}
                   onClick={() => {
                     if (!session.detailsGenerated) {
                       startDetailsGeneration();
                       return;
                     }
-                    setSession((current) => ({
-                      ...current,
-                      panel: "brief",
-                      prompt: current.prompt || makePrompt(current.input, current.answers),
-                    }));
+                    openPromptReview();
                   }}
                 >
                   {session.detailsGenerated ? "查看提示词" : "继续完善细节"}
@@ -1828,12 +1867,7 @@ export default function App() {
                 <button
                   className="button primary full"
                   disabled={loading}
-                  onClick={() => setSession((current) => ({
-                    ...current,
-                    panel: "brief",
-                    prompt: makePrompt(current.input, current.answers),
-                    briefDirty: true,
-                  }))}
+                  onClick={openPromptReview}
                 >
                   查看提示词
                 </button>
@@ -1842,7 +1876,7 @@ export default function App() {
               <>
                 <button
                   className="button primary full"
-                  disabled={loading || !session.prompt.trim()}
+                  disabled={loading || promptLoading || session.promptSourceDirty || !session.prompt.trim()}
                   onClick={() =>
                     generate(
                       hasCurrentKindVersion ? "final" : "initial",
