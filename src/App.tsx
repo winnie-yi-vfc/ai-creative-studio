@@ -58,6 +58,7 @@ type Session = {
   versions: Version[];
   selected: string;
   panel: Panel;
+  detailsGenerated: boolean;
   answers: string[];
   question: number;
   prompt: string;
@@ -255,6 +256,7 @@ const emptySession = (id = makeId()): Session => ({
   versions: [],
   selected: "",
   panel: "input",
+  detailsGenerated: false,
   answers: [],
   question: 0,
   prompt: "",
@@ -403,12 +405,17 @@ function normalizeSession(value: unknown, idOverride?: string): Session | null {
     }
   });
   const answers = Array.isArray(raw.answers) ? raw.answers.filter((answer): answer is string => typeof answer === "string") : [];
+  const detailsGenerated = typeof raw.detailsGenerated === "boolean"
+    ? raw.detailsGenerated
+    : raw.panel === "questions" || raw.panel === "brief" || answers.length > 0 || versions.length > 0 ||
+      (typeof raw.prompt === "string" && raw.prompt.length > 0);
   return {
     ...emptySession(idOverride || (typeof raw.id === "string" ? raw.id : makeId())),
     input,
     versions,
     selected,
     panel,
+    detailsGenerated,
     answers,
     question: Number.isInteger(raw.question) && Number(raw.question) >= 0 && Number(raw.question) < questions[input.kind].length ? Number(raw.question) : 0,
     prompt: typeof raw.prompt === "string" && raw.prompt
@@ -748,6 +755,7 @@ export default function App() {
         motionSelected: clearSelection ? [] : current.motionSelected,
         previewMotionId: clearSelection ? "" : current.previewMotionId,
         answers,
+        detailsGenerated: kindChanged ? false : current.detailsGenerated,
         question: kindChanged ? 0 : current.question,
         prompt: makePrompt(input, answers),
         briefDirty: true,
@@ -765,7 +773,7 @@ export default function App() {
     const projectId = workspaceRef.current.activeProjectId;
     setError("");
     setDetailLoading(true);
-    setSession((current) => ({ ...current, panel: "questions", question: 0 }));
+    setSession((current) => ({ ...current, panel: "questions", detailsGenerated: true, question: 0 }));
     window.setTimeout(() => {
       if (token !== detailTransition.current || workspaceRef.current.activeProjectId !== projectId) return;
       setDetailLoading(false);
@@ -1486,14 +1494,14 @@ export default function App() {
               disabled={loading || detailLoading}
               className={session.panel === "questions" ? "active" : ""}
               onClick={() => {
-                if (session.panel === "input") startDetailsGeneration();
+                if (session.panel === "input" && !session.detailsGenerated) startDetailsGeneration();
                 else setSession((s) => ({ ...s, panel: "questions" }));
               }}
             >
               完善细节
             </button>
             <button
-              disabled={loading || detailLoading || (session.panel === "input" && !hasCurrentKindVersion && !session.answers.length)}
+              disabled={loading || detailLoading || (session.panel === "input" && !hasCurrentKindVersion && !session.answers.length && !session.detailsGenerated)}
               className={session.panel === "brief" ? "active" : ""}
               onClick={() =>
                 setSession((s) => ({
@@ -1805,9 +1813,19 @@ export default function App() {
                 <button
                   className="button primary full"
                   disabled={loading || detailLoading}
-                  onClick={startDetailsGeneration}
+                  onClick={() => {
+                    if (!session.detailsGenerated) {
+                      startDetailsGeneration();
+                      return;
+                    }
+                    setSession((current) => ({
+                      ...current,
+                      panel: "brief",
+                      prompt: current.prompt || makePrompt(current.input, current.answers),
+                    }));
+                  }}
                 >
-                  继续完善细节
+                  {session.detailsGenerated ? "查看提示词" : "继续完善细节"}
                 </button>
 
               </>
@@ -1823,7 +1841,7 @@ export default function App() {
                     briefDirty: true,
                   }))}
                 >
-                  查看创作提示词
+                  查看提示词
                 </button>
               </>
             ) : session.panel === "brief" ? (
