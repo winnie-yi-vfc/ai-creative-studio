@@ -568,29 +568,93 @@ select {
   display: flex;
   flex-direction: column;
 }
-.panel-tabs {
-  display: flex;
-  height: 55px;
-  flex-shrink: 0;
-  align-items: stretch;
+.creation-stepper {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  flex: 0 0 74px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  height: 74px;
+  padding: 11px 20px 8px;
   border-bottom: 1px solid #e7ebe7;
-  padding: 0 23px;
-  gap: 25px;
 }
-.panel-tabs button {
-  background: none;
+.creation-step {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 0 2px;
   border: 0;
-  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #727d75;
+  cursor: pointer;
+}
+.creation-step:not(:last-child)::after {
+  position: absolute;
+  z-index: 0;
+  top: 12px;
+  left: calc(50% + 13px);
+  right: calc(-50% + 13px);
+  height: 1px;
+  background: #dce2dd;
+  content: "";
+}
+.creation-step.is-complete:not(:last-child)::after { background: #93a597; }
+.creation-step-marker {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  place-items: center;
+  border: 1px solid #d5ddd7;
+  border-radius: 50%;
+  background: #fff;
+  color: #78837b;
+  font-size: 10px;
+  line-height: 1;
+  transition: color .16s ease, background-color .16s ease, border-color .16s ease;
+}
+.creation-step-label {
+  position: relative;
+  z-index: 1;
+  color: #737d76;
   font-size: 11px;
-  color: #9aa49c;
-  padding: 0;
+  font-weight: 400;
+  line-height: 1.3;
+  text-align: center;
   white-space: nowrap;
 }
-.panel-tabs button.active {
-  color: #304b36;
-  border-bottom-color: #34563c;
-  font-weight: 500;
+.creation-step.is-current .creation-step-marker {
+  border-color: #3f5945;
+  background: #3f5945;
+  color: #fff;
 }
+.creation-step.is-current .creation-step-label { color: #304b36; font-weight: 500; }
+.creation-step.is-complete .creation-step-marker {
+  border-color: #8ea192;
+  background: #edf2ed;
+  color: #435d49;
+}
+.creation-step.is-current.is-complete .creation-step-marker {
+  border-color: #3f5945;
+  background: #3f5945;
+  color: #fff;
+}
+.creation-step:disabled { cursor: default; }
+.creation-step:disabled:not(.is-current) .creation-step-marker {
+  border-color: #e0e5e1;
+  background: #f7f8f7;
+  color: #9ca59e;
+}
+.creation-step:disabled:not(.is-current) .creation-step-label { color: #8b948e; }
+.creation-step:not(:disabled):hover .creation-step-label { color: #304b36; }
+.creation-step:focus-visible { outline: 2px solid #8ea192; outline-offset: 2px; border-radius: 3px; }
 .panel-content {
   padding: 24px 25px 18px;
   flex: 1;
@@ -602,24 +666,13 @@ select {
   place-items: center;
 }
 .panel-loading .generation-message { max-width: 90%; font-size: 13px; }
-.question-progress-sticky {
-  position: sticky;
-  z-index: 3;
-  top: 0;
-  margin: -24px -25px 20px;
-  padding: 13px 25px 12px;
-  border-bottom: 1px solid #e8ece8;
-  background: #fff;
-}
-.question-progress-head { display: flex; align-items: center; justify-content: space-between; color: #5f6b63; font-size: 11px; }
-.question-progress-head strong { color: #37463d; font-size: 11px; font-weight: 500; }
-.question-progress-sticky .progress-track { height: 3px; margin: 9px 0 0; }
-.question-progress-sticky .progress-track i { height: 3px; transition: width .2s ease; }
-.question-progress-note { display: block; margin-top: 6px; color: #929b95; font-size: 10px; }
+.details-question-note { margin: 0 0 20px; color: #78837b; font-size: 11px; line-height: 1.6; }
 .details-question-list { display: grid; gap: 0; }
 .detail-question { display: grid; gap: 10px; margin: 0 0 23px; padding: 0 0 23px; border-bottom: 1px solid #edf0ed; }
 .detail-question:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: 0; }
+.detail-question-heading { display: flex; align-items: baseline; gap: 9px; }
 .detail-question .question-label { margin: 0 !important; }
+.detail-question-optional { flex: 0 0 auto; color: #87928a; font-size: 10px; font-weight: 400; }
 .detail-question-hint { margin: 0; color: #818b84; font-size: 11px; line-height: 1.65; }
 .detail-question .answer-options { gap: 8px; }
 .detail-question .answer-options button { min-height: 46px; padding: 12px 13px; }
@@ -752,17 +805,6 @@ select {
   font-size: 9px;
   color: #a3aca5;
   margin-top: 11px;
-}
-.progress-track {
-  height: 2px;
-  background: #edf1ec;
-  margin-bottom: 28px;
-}
-.progress-track i {
-  display: block;
-  height: 2px;
-  background: #7f9d83;
-  transition: width 0.3s;
 }
 .panel-intro h2.question-title {
   font-size: 19px;
@@ -1060,10 +1102,6 @@ select {
   .artwork {
     height: 400px;
   }
-  .panel-tabs {
-    gap: 23px;
-    padding: 0 21px;
-  }
   .bottom-bar {
     padding-left: 26px;
     padding-right: 26px;
@@ -1097,10 +1135,6 @@ select {
   .panel-footer {
     padding-left: 17px;
     padding-right: 17px;
-  }
-  .panel-tabs {
-    padding: 0 17px;
-    gap: 21px;
   }
   .artwork {
     height: 360px;
@@ -1213,11 +1247,6 @@ select {
   .panel-content {
     padding: 24px;
   }
-  .panel-tabs {
-    padding: 0 24px;
-    gap: 30px;
-    height: 53px;
-  }
   .panel-footer {
     padding: 18px 24px;
   }
@@ -1283,10 +1312,6 @@ select {
 .button.primary:hover:not(:disabled) {
   background: #414a45;
 }
-.panel-tabs button.active {
-  color: #303733;
-  border-bottom-color: #434d47;
-}
 .canvas-area {
   background: #f2f3f4;
 }
@@ -1329,7 +1354,7 @@ select {
   .topbar { flex: 0 0 64px; height: 64px; }
   .workspace-heading { flex: 0 0 88px; height: 88px; padding-top: 18px; padding-bottom: 18px; }
   .workspace { flex: 1; min-height: 0; overflow: hidden; }
-  .canvas-toolbar, .panel-tabs { flex: 0 0 48px; height: 48px; }
+  .canvas-toolbar { flex: 0 0 48px; height: 48px; }
   .canvas-area, .side-panel { min-height: 0; }
   .artboard-space { flex: 1; min-height: 0; padding: 22px; overflow: hidden; }
   .artwork { height: 100%; width: 100%; max-height: 520px; max-width: 86%; object-fit: contain; }
@@ -1342,7 +1367,7 @@ select {
 }
 .field-label, .select-wrap select, #description, .custom-answer textarea, .brief-summary dd, .prompt-editor { font-size: 12px; }
 .panel-intro p, .input-help, .footer-note, .prompt-help, .context-note { font-size: 11px; }
-.kind-grid button > span, .panel-tabs button, .text-button, .canvas-title { font-size: 12px; }
+.kind-grid button > span, .text-button, .canvas-title { font-size: 12px; }
 .kind-grid button > small, .brief-summary dt { font-size: 10px; }
 .answer-options button { font-size: 13px; }
 .panel-intro { margin-bottom: 18px; }
@@ -1361,7 +1386,6 @@ select {
   gap: 6px;
   margin-right: 13px;
 }
-.panel-tabs { gap: clamp(8px, 1.35vw, 16px); padding: 0 18px; }
 .kind-grid button .kind-title > span { font-size: 11px; line-height: 1.35; }
 .kind-grid button .kind-ratio {
   color: #747e78;
@@ -1628,10 +1652,6 @@ select {
 
 /* Flow controls share a steady alignment: full-width single actions, equal paired actions,
    and supporting links aligned with the left edge of the panel content. */
-.panel-tabs {
-  gap: clamp(20px, 2vw, 28px);
-  padding-inline: 22px;
-}
 .reference-description-label { margin-top: 14px; }
 .reference-description { min-height: 62px; padding: 9px 10px; font-size: 11px; }
 .prompt-guidance {
@@ -1654,16 +1674,8 @@ select {
 .version-tool-footer .footer-secondary { width: auto; margin-top: 2px; }
 
 @media (max-width: 720px) {
-  .panel-tabs { gap: clamp(14px, 4vw, 24px); padding-inline: 20px; }
   .prompt-editor { min-height: 210px; }
 }
-@media (max-width: 900px) {
-  .question-progress-sticky { margin-inline: -17px; padding-inline: 17px; }
-}
-@media (max-width: 720px) {
-  .question-progress-sticky { margin-inline: -24px; padding-inline: 24px; }
-}
-
 /* Keep the brand compact and let the account menu contain only account actions. */
 .wordmark { gap: 9px; }
 .wordmark strong {
@@ -1739,4 +1751,12 @@ select {
 
 @media (prefers-reduced-motion: reduce) {
   .generation-message { animation: none; }
+}
+
+@media (max-width: 900px) {
+  .creation-stepper { padding-inline: 13px; }
+}
+@media (max-width: 720px) {
+  .creation-stepper { padding-inline: 11px; }
+  .creation-step-label { font-size: 10px; }
 }
