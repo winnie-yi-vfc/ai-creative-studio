@@ -602,6 +602,29 @@ select {
   place-items: center;
 }
 .panel-loading .generation-message { max-width: 90%; font-size: 13px; }
+.question-progress-sticky {
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  margin: -24px -25px 20px;
+  padding: 13px 25px 12px;
+  border-bottom: 1px solid #e8ece8;
+  background: #fff;
+}
+.question-progress-head { display: flex; align-items: center; justify-content: space-between; color: #5f6b63; font-size: 11px; }
+.question-progress-head strong { color: #37463d; font-size: 11px; font-weight: 500; }
+.question-progress-sticky .progress-track { height: 3px; margin: 9px 0 0; }
+.question-progress-sticky .progress-track i { height: 3px; transition: width .2s ease; }
+.question-progress-note { display: block; margin-top: 6px; color: #929b95; font-size: 10px; }
+.details-question-list { display: grid; gap: 0; }
+.detail-question { display: grid; gap: 10px; margin: 0 0 23px; padding: 0 0 23px; border-bottom: 1px solid #edf0ed; }
+.detail-question:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: 0; }
+.detail-question .question-label { margin: 0 !important; }
+.detail-question-hint { margin: 0; color: #818b84; font-size: 11px; line-height: 1.65; }
+.detail-question .answer-options { gap: 8px; }
+.detail-question .answer-options button { min-height: 46px; padding: 12px 13px; }
+.detail-question .custom-answer { margin-top: 4px; }
+.detail-question .custom-answer textarea { min-height: 58px; font-size: 11px; }
 .panel-intro {
   margin-bottom: 24px;
 }
@@ -730,13 +753,6 @@ select {
   color: #a3aca5;
   margin-top: 11px;
 }
-.question-progress {
-  display: flex;
-  justify-content: space-between;
-  font-size: 10px;
-  color: #909d92;
-  margin-bottom: 13px;
-}
 .progress-track {
   height: 2px;
   background: #edf1ec;
@@ -815,29 +831,6 @@ select {
   height: 29px;
   width: 2px;
   background: #dde6d9;
-}
-.question-buttons {
-  display: flex;
-  gap: 10px;
-}
-.question-buttons .secondary {
-  width: 78px;
-}
-.question-buttons .primary {
-  flex: 1;
-  justify-content: space-between;
-}
-.skip-button {
-  display: block;
-  margin: 11px auto 0;
-  padding: 4px 0;
-  background: none;
-  border: 0;
-  color: #919f94;
-  font-size: 10px;
-}
-.skip-button:hover {
-  color: #315839;
 }
 .brief-summary {
   margin: 0 0 22px;
@@ -1348,7 +1341,7 @@ select {
   .bottom-bar { flex: 0 0 38px; height: 38px; padding-top: 10px; padding-bottom: 10px; }
 }
 .field-label, .select-wrap select, #description, .custom-answer textarea, .brief-summary dd, .prompt-editor { font-size: 12px; }
-.panel-intro p, .input-help, .footer-note, .prompt-help, .context-note, .skip-button { font-size: 11px; }
+.panel-intro p, .input-help, .footer-note, .prompt-help, .context-note { font-size: 11px; }
 .kind-grid button > span, .panel-tabs button, .text-button, .canvas-title { font-size: 12px; }
 .kind-grid button > small, .brief-summary dt { font-size: 10px; }
 .answer-options button { font-size: 13px; }
@@ -1580,12 +1573,6 @@ select {
 .version-tool-panel .motion-choice-row { margin-top: 15px; }
 .version-tool-panel .error-box { margin-bottom: 10px; }
 .artboard-space.has-version-tools { padding-right: 344px; }
-.question-guidance {
-  margin: 0 0 12px;
-  color: #768179;
-  font-size: 11px;
-  line-height: 1.7;
-}
 .download-mode-options {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1663,17 +1650,18 @@ select {
 .button.full { justify-content: center; gap: 8px; }
 .button.full > svg:first-child,
 .button.full > svg:last-child { margin-inline: 0; }
-.question-buttons { gap: 10px; }
-.question-buttons > button { flex: 1; min-height: 44px; justify-content: center; }
-.question-buttons .secondary { width: auto; }
-.question-buttons .primary { flex: 1; justify-content: center; gap: 8px; }
-.skip-button { min-height: 30px; margin: 10px 0 0; text-align: left; }
 .footer-secondary { justify-content: flex-start; padding-inline: 0; }
 .version-tool-footer .footer-secondary { width: auto; margin-top: 2px; }
 
 @media (max-width: 720px) {
   .panel-tabs { gap: clamp(14px, 4vw, 24px); padding-inline: 20px; }
   .prompt-editor { min-height: 210px; }
+}
+@media (max-width: 900px) {
+  .question-progress-sticky { margin-inline: -17px; padding-inline: 17px; }
+}
+@media (max-width: 720px) {
+  .question-progress-sticky { margin-inline: -24px; padding-inline: 24px; }
 }
 
 /* Keep the brand compact and let the account menu contain only account actions. */

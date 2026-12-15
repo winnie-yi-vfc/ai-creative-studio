@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  ArrowLeft,
   Check,
   ChevronDown,
   Download,
@@ -620,7 +619,6 @@ export default function App() {
   const [toast, setToast] = useState("");
   const [uploadError, setUploadError] = useState("");
   const [styleUploadError, setStyleUploadError] = useState("");
-  const [customAnswer, setCustomAnswer] = useState("");
   const [zoom, setZoom] = useState(false);
   const [previewOverrideId, setPreviewOverrideId] = useState("");
   const [saveStatus, setSaveStatus] = useState("已保存到本机");
@@ -652,8 +650,8 @@ export default function App() {
   const showSelectedArtwork = !!selected && (selected.input.kind === session.input.kind || previewOverrideId === selected.id);
   const inputChanged = showSelectedArtwork && JSON.stringify(selected.input) !== JSON.stringify(session.input);
   const previewKind = showSelectedArtwork ? selectedKind : currentKind;
-  const q = questions[session.input.kind][session.question];
-  const activeAnswer = session.answers[session.question] || "";
+  const detailQuestions = questions[session.input.kind];
+  const answeredCount = detailQuestions.filter((_, index) => !!session.answers[index]?.trim()).length;
   useEffect(() => {
     try {
       localStorage.setItem(projectStorageKey, JSON.stringify(workspace));
@@ -768,7 +766,6 @@ export default function App() {
     setError("");
     setDetailLoading(true);
     setSession((current) => ({ ...current, panel: "questions", question: 0 }));
-    setCustomAnswer("");
     window.setTimeout(() => {
       if (token !== detailTransition.current || workspaceRef.current.activeProjectId !== projectId) return;
       setDetailLoading(false);
@@ -844,7 +841,6 @@ export default function App() {
           previewMotionId: "",
         };
       });
-      setCustomAnswer("");
       setLeftTool(null);
       setToolError("");
       complete(
@@ -860,41 +856,14 @@ export default function App() {
       if (token === generation.current) setLoading(false);
     }
   }
-  function answer(value: string) {
-    setSession((s) => ({
-      ...s,
-      answers:
-        s.answers.map((a, i) => (i === s.question ? value : a)).length >
-        s.question
-          ? s.answers.map((a, i) => (i === s.question ? value : a))
-          : Array.from({ length: s.question + 1 }, (_, i) =>
-              i === s.question ? value : s.answers[i] || "",
-            ),
-      briefDirty: true,
-      prompt: "",
-    }));
-    setCustomAnswer("");
-  }
-  function nextQuestion(skip = false) {
-    const answers = [...session.answers];
-    if (skip) answers[session.question] = "";
-    if (session.question === questions[session.input.kind].length - 1)
-      setSession((s) => ({
-        ...s,
-        answers,
-        panel: "brief",
-        prompt: makePrompt(s.input, answers),
-        briefDirty: true,
-      }));
-    else
-      setSession((s) => ({
-        ...s,
-        answers,
-        question: s.question + 1,
-        prompt: skip ? "" : s.prompt,
-        briefDirty: true,
-      }));
-    setCustomAnswer("");
+  function updateAnswerAt(index: number, value: string) {
+    setSession((current) => {
+      const answers = Array.from(
+        { length: Math.max(current.answers.length, index + 1) },
+        (_, answerIndex) => answerIndex === index ? value : current.answers[answerIndex] || "",
+      );
+      return { ...current, answers, prompt: "", briefDirty: true };
+    });
   }
   async function upload(fileInput: File | FileList | undefined, target: "artwork" | "style" = "artwork") {
     const files = Array.from(fileInput instanceof File ? [fileInput] : fileInput ?? []);
@@ -1174,7 +1143,6 @@ export default function App() {
     setError("");
     setUploadError("");
     setStyleUploadError("");
-    setCustomAnswer("");
     notice("已新建项目。");
   }
   function openProject(projectId: string) {
@@ -1197,7 +1165,6 @@ export default function App() {
     setLeftTool(null);
     setToolError("");
     setError("");
-    setCustomAnswer("");
     setUploadError("");
     setStyleUploadError("");
     notice("已打开历史项目。");
@@ -1524,7 +1491,7 @@ export default function App() {
               完善细节
             </button>
             <button
-              disabled={loading || detailLoading || session.answers.length < questions[session.input.kind].length}
+              disabled={loading || detailLoading || (session.panel === "input" && !hasCurrentKindVersion && !session.answers.length)}
               className={session.panel === "brief" ? "active" : ""}
               onClick={() =>
                 setSession((s) => ({
@@ -1739,67 +1706,53 @@ export default function App() {
               </>
             ) : session.panel === "questions" ? (
               <>
-                <div className="panel-intro">
-                  <div className="question-progress">
-
-                    <span>
-                      {session.question + 1} /{" "}
-                      {questions[session.input.kind].length}
-                    </span>
+                <div className="question-progress-sticky" role="status" aria-live="polite">
+                  <div className="question-progress-head">
+                    <span>作答进度</span>
+                    <strong>{answeredCount} / {detailQuestions.length}</strong>
                   </div>
-                  <div className="progress-track">
-                    <i
-                      style={{
-                        width: `${((session.question + 1) / questions[session.input.kind].length) * 100}%`,
-                      }}
-                    />
+                  <div className="progress-track" aria-hidden="true">
+                    <i style={{ width: `${(answeredCount / detailQuestions.length) * 100}%` }} />
                   </div>
-                  <p className="question-label">{q.title}</p>
+                  <small className="question-progress-note">未填写的问题会按创作方向补全</small>
                 </div>
-                <div className="answer-options">
-                  {q.options.map((option) => (
-                    <button
-                      className={activeAnswer === option ? "selected" : ""}
-                      aria-pressed={activeAnswer === option}
-                      key={option}
-                      onClick={() => answer(option)}
-                    >
-                      <span className="radio-dot" />
-                      <span>{option}</span>
-                      {activeAnswer === option && <Check size={16} />}
-                    </button>
-                  ))}
+                <div className="details-question-list">
+                  {detailQuestions.map((question, index) => {
+                    const value = session.answers[index] || "";
+                    const selectedOption = question.options.includes(value);
+                    return (
+                      <section className="detail-question" key={question.title}>
+                        <p className="question-label detail-question-title">{question.title}</p>
+                        <p className="detail-question-hint">{question.hint}</p>
+                        <div className="answer-options">
+                          {question.options.map((option) => (
+                            <button
+                              className={value === option ? "selected" : ""}
+                              aria-pressed={value === option}
+                              key={option}
+                              onClick={() => updateAnswerAt(index, option)}
+                            >
+                              <span className="radio-dot" />
+                              <span>{option}</span>
+                              {value === option && <Check size={16} />}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="custom-answer">
+                          <label htmlFor={`custom-answer-${index}`}>自定义回答</label>
+                          <textarea
+                            id={`custom-answer-${index}`}
+                            value={selectedOption ? "" : value}
+                            maxLength={160}
+                            rows={2}
+                            onChange={(event) => updateAnswerAt(index, event.target.value)}
+                            placeholder="写下你的想法…"
+                          />
+                        </div>
+                      </section>
+                    );
+                  })}
                 </div>
-                <div className="custom-answer">
-                  <label htmlFor="custom-answer">自定义回答</label>
-                  <textarea
-                    id="custom-answer"
-                    value={
-                      customAnswer ||
-                      (!q.options.includes(activeAnswer) ? activeAnswer : "")
-                    }
-                    maxLength={160}
-                    rows={3}
-                    onChange={(e) => {
-                      setCustomAnswer(e.target.value);
-                      const value = e.target.value;
-                      setSession((s) => ({
-                        ...s,
-                        answers: Array.from(
-                          {
-                            length: Math.max(s.answers.length, s.question + 1),
-                          },
-                          (_, i) =>
-                            i === s.question ? value : s.answers[i] || "",
-                        ),
-                        briefDirty: true,
-                        prompt: "",
-                      }));
-                    }}
-                    placeholder="写下你的想法…"
-                  />
-                </div>
-
               </>
             ) : session.panel === "brief" ? (
               <>
@@ -1858,36 +1811,17 @@ export default function App() {
               </>
             ) : session.panel === "questions" ? (
               <>
-                <p className="question-guidance">完成这些问题后，我们会整理成更明确的提示词。</p>
-                <div className="question-buttons">
-                  <button
-                    className="button secondary"
-                    disabled={loading}
-                    onClick={() => {
-                      if (session.question === 0)
-                        setSession((s) => ({ ...s, panel: "input" }));
-                      else
-                        setSession((s) => ({ ...s, question: s.question - 1 }));
-                      setCustomAnswer("");
-                    }}
-                  >
-                    <ArrowLeft size={15} />
-                    返回
-                  </button>
-                  <button
-                    className="button primary"
-                    disabled={loading || !activeAnswer.trim()}
-                    onClick={() => nextQuestion()}
-                  >
-                    {session.question === questions[session.input.kind].length - 1 ? "查看创作提示词" : "继续"}
-                  </button>
-                </div>
                 <button
-                  className="skip-button"
+                  className="button primary full"
                   disabled={loading}
-                  onClick={() => nextQuestion(true)}
+                  onClick={() => setSession((current) => ({
+                    ...current,
+                    panel: "brief",
+                    prompt: makePrompt(current.input, current.answers),
+                    briefDirty: true,
+                  }))}
                 >
-                  跳过此题
+                  查看创作提示词
                 </button>
               </>
             ) : session.panel === "brief" ? (
@@ -1903,7 +1837,7 @@ export default function App() {
                   }
                 >
                   <Sparkles size={16} />
-                  {hasCurrentKindVersion ? "再次生成" : "立即生成"}
+                  立即生成
                 </button>
               </>
             ) : null}
