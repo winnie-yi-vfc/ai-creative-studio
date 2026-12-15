@@ -59,7 +59,6 @@ type Session = {
   selected: string;
   panel: Panel;
   detailsGenerated: boolean;
-  detailsReviewed: boolean;
   answers: string[];
   question: number;
   prompt: string;
@@ -258,7 +257,6 @@ const emptySession = (id = makeId()): Session => ({
   selected: "",
   panel: "input",
   detailsGenerated: false,
-  detailsReviewed: false,
   answers: [],
   question: 0,
   prompt: "",
@@ -409,10 +407,8 @@ function normalizeSession(value: unknown, idOverride?: string): Session | null {
   const answers = Array.isArray(raw.answers) ? raw.answers.filter((answer): answer is string => typeof answer === "string") : [];
   const detailsGenerated = typeof raw.detailsGenerated === "boolean"
     ? raw.detailsGenerated
-    : raw.panel === "questions" || raw.panel === "brief" || answers.length > 0 || versions.length > 0;
-  const detailsReviewed = typeof raw.detailsReviewed === "boolean"
-    ? raw.detailsReviewed
-    : raw.panel === "brief" || versions.length > 0;
+    : raw.panel === "questions" || raw.panel === "brief" || answers.length > 0 || versions.length > 0 ||
+      (typeof raw.prompt === "string" && raw.prompt.length > 0);
   return {
     ...emptySession(idOverride || (typeof raw.id === "string" ? raw.id : makeId())),
     input,
@@ -420,7 +416,6 @@ function normalizeSession(value: unknown, idOverride?: string): Session | null {
     selected,
     panel,
     detailsGenerated,
-    detailsReviewed,
     answers,
     question: Number.isInteger(raw.question) && Number(raw.question) >= 0 && Number(raw.question) < questions[input.kind].length ? Number(raw.question) : 0,
     prompt: typeof raw.prompt === "string" && raw.prompt
@@ -663,6 +658,7 @@ export default function App() {
   const inputChanged = showSelectedArtwork && JSON.stringify(selected.input) !== JSON.stringify(session.input);
   const previewKind = showSelectedArtwork ? selectedKind : currentKind;
   const detailQuestions = questions[session.input.kind];
+  const answeredCount = detailQuestions.filter((_, index) => !!session.answers[index]?.trim()).length;
   useEffect(() => {
     try {
       localStorage.setItem(projectStorageKey, JSON.stringify(workspace));
@@ -760,7 +756,6 @@ export default function App() {
         previewMotionId: clearSelection ? "" : current.previewMotionId,
         answers,
         detailsGenerated: kindChanged ? false : current.detailsGenerated,
-        detailsReviewed: false,
         question: kindChanged ? 0 : current.question,
         prompt: makePrompt(input, answers),
         briefDirty: true,
@@ -783,15 +778,6 @@ export default function App() {
       if (token !== detailTransition.current || workspaceRef.current.activeProjectId !== projectId) return;
       setDetailLoading(false);
     }, 1250);
-  }
-  function openPromptReview() {
-    setSession((current) => ({
-      ...current,
-      panel: "brief",
-      detailsReviewed: true,
-      prompt: current.prompt || makePrompt(current.input, current.answers),
-      briefDirty: true,
-    }));
   }
   function notice(message: string) {
     setToast(message);
@@ -884,7 +870,7 @@ export default function App() {
         { length: Math.max(current.answers.length, index + 1) },
         (_, answerIndex) => answerIndex === index ? value : current.answers[answerIndex] || "",
       );
-      return { ...current, answers, detailsReviewed: false, prompt: "", briefDirty: true };
+      return { ...current, answers, prompt: "", briefDirty: true };
     });
   }
   async function upload(fileInput: File | FileList | undefined, target: "artwork" | "style" = "artwork") {
@@ -1496,33 +1482,37 @@ export default function App() {
           </div>
         </section>
         <aside className="side-panel">
-          <nav className="creation-stepper" aria-label="创作流程">
-            {[
-              { panel: "input" as const, label: "创作方向", reachable: true, complete: session.detailsGenerated },
-              { panel: "questions" as const, label: "完善细节", reachable: session.detailsGenerated, complete: session.detailsReviewed },
-              { panel: "brief" as const, label: "确认提示词", reachable: session.detailsReviewed, complete: session.detailsReviewed && !!session.prompt && currentKindVersions.some((version) => version.prompt === session.prompt) },
-            ].map((step, index) => {
-              const current = session.panel === step.panel;
-              return (
-                <button
-                  key={step.panel}
-                  type="button"
-                  className={`creation-step${current ? " is-current" : ""}${step.complete ? " is-complete" : ""}`}
-                  disabled={loading || detailLoading || !step.reachable}
-                  aria-current={current ? "step" : undefined}
-                  onClick={() => {
-                    if (step.panel === "input") setSession((state) => ({ ...state, panel: "input" }));
-                    else if (step.panel === "questions") {
-                      if (!session.detailsGenerated) startDetailsGeneration();
-                      else setSession((state) => ({ ...state, panel: "questions" }));
-                    } else openPromptReview();
-                  }}
-                >
-                  <span className="creation-step-marker">{step.complete ? <Check size={12} /> : index + 1}</span>
-                  <span className="creation-step-label">{step.label}</span>
-                </button>
-              );
-            })}
+          <nav className="panel-tabs" aria-label="创作流程">
+            <button
+              disabled={loading || detailLoading}
+              className={session.panel === "input" && !detailLoading ? "active" : ""}
+              onClick={() => setSession((s) => ({ ...s, panel: "input" }))}
+            >
+              创作方向
+            </button>
+            <button
+              disabled={loading || detailLoading}
+              className={session.panel === "questions" ? "active" : ""}
+              onClick={() => {
+                if (session.panel === "input" && !session.detailsGenerated) startDetailsGeneration();
+                else setSession((s) => ({ ...s, panel: "questions" }));
+              }}
+            >
+              完善细节
+            </button>
+            <button
+              disabled={loading || detailLoading || (session.panel === "input" && !hasCurrentKindVersion && !session.answers.length && !session.detailsGenerated)}
+              className={session.panel === "brief" ? "active" : ""}
+              onClick={() =>
+                setSession((s) => ({
+                  ...s,
+                  panel: "brief",
+                  prompt: s.prompt || makePrompt(s.input, s.answers),
+                }))
+              }
+            >
+              创作提示词
+            </button>
           </nav>
           <fieldset className="panel-content" disabled={loading || detailLoading}>
             {detailLoading ? (
@@ -1726,17 +1716,23 @@ export default function App() {
               </>
             ) : session.panel === "questions" ? (
               <>
-                <p className="details-question-note">未填写的问题会按创作方向补全</p>
+                <div className="question-progress-sticky" role="status" aria-live="polite">
+                  <div className="question-progress-head">
+                    <span>作答进度</span>
+                    <strong>{answeredCount} / {detailQuestions.length}</strong>
+                  </div>
+                  <div className="progress-track" aria-hidden="true">
+                    <i style={{ width: `${(answeredCount / detailQuestions.length) * 100}%` }} />
+                  </div>
+                  <small className="question-progress-note">未填写的问题会按创作方向补全</small>
+                </div>
                 <div className="details-question-list">
                   {detailQuestions.map((question, index) => {
                     const value = session.answers[index] || "";
                     const selectedOption = question.options.includes(value);
                     return (
                       <section className="detail-question" key={question.title}>
-                        <div className="detail-question-heading">
-                          <p className="question-label detail-question-title">{question.title}</p>
-                          <span className="detail-question-optional">选填</span>
-                        </div>
+                        <p className="question-label detail-question-title">{question.title}</p>
                         <p className="detail-question-hint">{question.hint}</p>
                         <div className="answer-options">
                           {question.options.map((option) => (
@@ -1818,8 +1814,15 @@ export default function App() {
                   className="button primary full"
                   disabled={loading || detailLoading}
                   onClick={() => {
-                    if (!session.detailsGenerated) startDetailsGeneration();
-                    else openPromptReview();
+                    if (!session.detailsGenerated) {
+                      startDetailsGeneration();
+                      return;
+                    }
+                    setSession((current) => ({
+                      ...current,
+                      panel: "brief",
+                      prompt: current.prompt || makePrompt(current.input, current.answers),
+                    }));
                   }}
                 >
                   {session.detailsGenerated ? "查看提示词" : "继续完善细节"}
@@ -1831,7 +1834,12 @@ export default function App() {
                 <button
                   className="button primary full"
                   disabled={loading}
-                  onClick={openPromptReview}
+                  onClick={() => setSession((current) => ({
+                    ...current,
+                    panel: "brief",
+                    prompt: makePrompt(current.input, current.answers),
+                    briefDirty: true,
+                  }))}
                 >
                   查看提示词
                 </button>
