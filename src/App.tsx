@@ -655,7 +655,6 @@ export default function App() {
   const hasCurrentKindVersion = currentKindVersions.length > 0;
   const selectedKind = selected ? artworkKind(selected.input.kind, selected.svg) : currentKind;
   const showSelectedArtwork = !!selected && (selected.input.kind === session.input.kind || previewOverrideId === selected.id);
-  const inputChanged = showSelectedArtwork && JSON.stringify(selected.input) !== JSON.stringify(session.input);
   const previewKind = showSelectedArtwork ? selectedKind : currentKind;
   const detailQuestions = questions[session.input.kind];
   const answeredCount = detailQuestions.filter((_, index) => !!session.answers[index]?.trim()).length;
@@ -1306,7 +1305,7 @@ export default function App() {
           {showSelectedArtwork && selected && <div className="artwork-actions">
             <span>
               {showSelectedArtwork && selected
-                ? isGif(selected) ? selected.motionTitle : session.copyDirty ? "文案已实时保存到当前版本" : inputChanged ? "方向已修改，当前保留上一版作品" : `创建于 ${new Date(selected.created).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}`
+                ? isGif(selected) ? selected.motionTitle : session.copyDirty ? "文案已实时保存到当前版本" : `创建于 ${new Date(selected.created).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}`
                 : ""}
             </span>
             {showSelectedArtwork && selected && (
@@ -1766,9 +1765,10 @@ export default function App() {
               </>
             ) : session.panel === "brief" ? (
               <>
-                <p className="prompt-guidance">
-                  提示词由「创作方向」和「完善细节」自动生成。你可以返回调整选项，也可以直接修改提示词；如需上传或更换参考图，请前往「创作方向」。
-                </p>
+                <div className="prompt-guidance">
+                  <h2 className="prompt-guidance-title">生成创意前，请确认你的提示词。</h2>
+                  <p className="prompt-guidance-copy">⚠️ 提示词根据「创作方向」和「完善细节」自动生成，你可以直接修改或调整选项</p>
+                </div>
                 <label className="field-label prompt-field-label" htmlFor="prompt">
                   提示词
                 </label>
