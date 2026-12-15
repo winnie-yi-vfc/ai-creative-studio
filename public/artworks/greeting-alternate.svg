@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img" aria-labelledby="title desc">
+  <title id="title">山间品牌横向贺卡备选构图</title>
+  <desc id="desc">带有细线边框与山形剪影的横向贺卡底图，文案可分别编辑。</desc>
+  <rect width="1200" height="675" fill="#E8EDE7" />
+  <rect x="34" y="32" width="1132" height="611" fill="none" stroke="#173D32" stroke-width="1" />
+  <circle cx="944" cy="220" r="96" fill="#B43D32" />
+  <path d="M475 506 648 374 730 443 865 284 976 397 1032 338 1148 472v170H475Z" fill="#F5F4EF" stroke="#173D32" stroke-width="2" stroke-linejoin="round" />
+  <path d="m828 328 37-44 42 47-24-10-20 13-17-12Z" fill="#FFFDF8" />
+  <path d="M475 505q174-42 342 2t331-11v147H475Z" fill="#173D32" />
+  <path d="M475 544q172-39 341 0t331-12" fill="none" stroke="#829489" stroke-width="2" />
+  <path d="M90 120h340" fill="none" stroke="#173D32" stroke-width="1" />
+  <text x="88" y="84" fill="#173D32" font-family="Noto Serif CJK SC, Songti SC, STSong, serif" font-size="28" font-weight="600" letter-spacing="2" data-field="brand-name">山间</text>
+  <text x="90" y="106" fill="#173D32" font-family="Arial, sans-serif" font-size="9" letter-spacing="3" data-field="brand-en">RIDGE</text>
+  <text x="88" y="238" fill="#173D32" font-family="Noto Serif CJK SC, Songti SC, STSong, serif" font-size="53" font-weight="500" letter-spacing="3" data-field="headline">山野有约</text>
+  <text x="91" y="282" fill="#173D32" font-family="Noto Serif CJK SC, Songti SC, STSong, serif" font-size="27" letter-spacing="2" data-field="recipient">明年见。</text>
+  <text x="92" y="565" fill="#173D32" font-family="Noto Serif CJK SC, Songti SC, STSong, serif" font-size="18" data-field="message-1">把日子过成喜欢的样子。</text>
+  <text x="92" y="615" fill="#173D32" font-family="Noto Sans CJK SC, PingFang SC, sans-serif" font-size="12" letter-spacing="1" data-field="brand-footer">新岁平安  /  <tspan>山间</tspan></text>
+  <text x="1108" y="615" fill="#173D32" font-family="Arial, sans-serif" font-size="12" letter-spacing="1" text-anchor="end" data-field="year">2027</text>
+</svg>

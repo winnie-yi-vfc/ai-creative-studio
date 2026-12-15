@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img" aria-labelledby="title desc">
+  <title id="title">山间品牌横向新年贺卡</title>
+  <desc id="desc">以山野日光为主视觉的横向贺卡底图，所有文案均可分别编辑。</desc>
+  <rect width="1200" height="675" fill="#F5F4EF" />
+  <circle cx="936" cy="218" r="84" fill="#B43D32" />
+  <path d="M506 528 653 420 726 459 863 298 974 422 1030 362 1200 493v116H506Z" fill="#E2E9E2" stroke="#173D32" stroke-width="2" stroke-linejoin="round" />
+  <path d="m824 345 39-47 44 51-25-11-20 14-18-13Z" fill="#FFFDF8" />
+  <path d="M506 530q180-36 342 6t352-16v89H506Z" fill="#173D32" />
+  <path d="M508 556q172-25 345 11t347-9" fill="none" stroke="#90A094" stroke-width="2" />
+  <path d="M70 106h390" fill="none" stroke="#AEBBB2" stroke-width="1" />
+  <text x="66" y="70" fill="#173D32" font-family="Noto Serif CJK SC, Songti SC, STSong, serif" font-size="30" font-weight="600" letter-spacing="2" data-field="brand-name">山间</text>
+  <text x="68" y="92" fill="#173D32" font-family="Arial, sans-serif" font-size="9" letter-spacing="2" data-field="brand-en">RIDGE</text>
+  <text x="66" y="218" fill="#173D32" font-family="Noto Serif CJK SC, Songti SC, STSong, serif" font-size="66" font-weight="500" letter-spacing="2" data-field="headline">新年好</text>
+  <text x="70" y="255" fill="#607168" font-family="Noto Serif CJK SC, Songti SC, STSong, serif" font-size="18" data-field="recipient">给一起走过这一程的你</text>
+  <text x="70" y="350" fill="#173D32" font-family="Noto Serif CJK SC, Songti SC, STSong, serif" font-size="28" data-field="message-1">愿每一次出发</text>
+  <text x="70" y="389" fill="#173D32" font-family="Noto Serif CJK SC, Songti SC, STSong, serif" font-size="28" data-field="message-2">都有山风相伴。</text>
+  <text x="72" y="430" fill="#607168" font-family="Noto Serif CJK SC, Songti SC, STSong, serif" font-size="16" data-field="message-3">新的一年，平安顺遂，常有好消息。</text>
+  <path d="M70 620h1060" fill="none" stroke="#AEBBB2" stroke-width="1" />
+  <text x="70" y="645" fill="#173D32" font-family="Noto Sans CJK SC, PingFang SC, sans-serif" font-size="12" data-field="brand-footer"><tspan>山间</tspan>  ·  新春问候</text>
+  <text x="1130" y="645" fill="#173D32" font-family="Arial, sans-serif" font-size="12" letter-spacing="1" text-anchor="end" data-field="year">2027</text>
+</svg>

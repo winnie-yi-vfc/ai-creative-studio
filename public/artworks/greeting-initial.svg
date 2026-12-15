@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img" aria-labelledby="title desc">
+  <title id="title">山间品牌横向贺卡</title>
+  <desc id="desc">留白与山形构图的横向新年贺卡底图，文案可分别编辑。</desc>
+  <rect width="1200" height="675" fill="#F5F4EF" />
+  <path d="M464 520 680 325 792 432 918 272 1200 535v140H464Z" fill="#E7ECE6" stroke="#173D32" stroke-width="2" stroke-linejoin="round" />
+  <path d="m635 366 45-41 43 45-25-11-19 13-19-12Z" fill="#FFFDF8" />
+  <path d="m879 322 39-50 47 54-25-12-22 15-19-14Z" fill="#FFFDF8" />
+  <circle cx="947" cy="201" r="78" fill="#B43D32" />
+  <path d="M464 520q175-54 355-6t381-20v181H464Z" fill="#173D32" />
+  <path d="M464 558q177-46 361-7t375-18" fill="none" stroke="#7C9686" stroke-width="2" />
+  <path d="M75 104h355" fill="none" stroke="#AEBBB2" stroke-width="1" />
+  <text x="70" y="70" fill="#173D32" font-family="Noto Serif CJK SC, Songti SC, STSong, serif" font-size="30" font-weight="600" letter-spacing="2" data-field="brand-name">山间</text>
+  <text x="72" y="92" fill="#173D32" font-family="Arial, sans-serif" font-size="9" letter-spacing="2" data-field="brand-en">RIDGE</text>
+  <text x="70" y="236" fill="#173D32" font-family="Noto Serif CJK SC, Songti SC, STSong, serif" font-size="50" font-weight="500" letter-spacing="1" data-field="headline">新岁，循山而行</text>
+  <text x="72" y="278" fill="#607168" font-family="Noto Serif CJK SC, Songti SC, STSong, serif" font-size="21" data-field="message-1">愿前路有风，也有从容。</text>
+  <path d="M70 600h1060" fill="none" stroke="#AEBBB2" stroke-width="1" />
+  <text x="70" y="632" fill="#173D32" font-family="Noto Sans CJK SC, PingFang SC, sans-serif" font-size="13" data-field="signature"><tspan>山间</tspan>  ·  新春问候</text>
+  <text x="1130" y="632" fill="#173D32" font-family="Arial, sans-serif" font-size="13" letter-spacing="1" text-anchor="end" data-field="year">2027</text>
+</svg>
