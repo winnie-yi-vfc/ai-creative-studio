@@ -1509,8 +1509,9 @@ export default function App() {
                   prompt: s.prompt || makePrompt(s.input, s.answers),
                 }))
               }
+              aria-label="提示词"
             >
-              创作提示词
+              <span aria-hidden="true">🪄</span>提示词
             </button>
           </nav>
           <fieldset className="panel-content" disabled={loading || detailLoading}>
@@ -1770,7 +1771,8 @@ export default function App() {
                   <p className="prompt-guidance-copy">⚠️ 提示词根据「创作方向」和「完善细节」自动生成，你可以直接修改或调整选项</p>
                 </div>
                 <label className="field-label prompt-field-label" htmlFor="prompt">
-                  提示词
+                  <span>提示词</span>
+                  <span className="prompt-editable-indicator"><Pencil size={11} aria-hidden="true" />可直接编辑</span>
                 </label>
                 <textarea
                   className="prompt-editor"
