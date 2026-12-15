@@ -615,12 +615,14 @@ export default function App() {
     });
   };
   const [loading, setLoading] = useState(false);
+  const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
   const [uploadError, setUploadError] = useState("");
   const [styleUploadError, setStyleUploadError] = useState("");
   const [customAnswer, setCustomAnswer] = useState("");
   const [zoom, setZoom] = useState(false);
+  const [previewOverrideId, setPreviewOverrideId] = useState("");
   const [saveStatus, setSaveStatus] = useState("已保存到本机");
   const [leftTool, setLeftTool] = useState<LeftTool>(null);
   const [toolError, setToolError] = useState("");
@@ -633,6 +635,7 @@ export default function App() {
   const baseTitle = useRef(document.title);
   const pendingCompletion = useRef("");
   const generation = useRef(0);
+  const detailTransition = useRef(0);
   const uploadGeneration = useRef(0);
   const uploadInput = useRef<HTMLInputElement>(null);
   const styleUploadInput = useRef<HTMLInputElement>(null);
@@ -642,10 +645,13 @@ export default function App() {
   );
   const selected = session.versions.find((v) => v.id === session.selected);
   const sortedProjects = [...workspace.projects].sort((a, b) => b.updated.localeCompare(a.updated));
-  const inputChanged = !!selected && JSON.stringify(selected.input) !== JSON.stringify(session.input);
   const currentKind = kinds.find((k) => k.id === session.input.kind)!;
+  const currentKindVersions = session.versions.filter((version) => version.input.kind === session.input.kind && !isGif(version));
+  const hasCurrentKindVersion = currentKindVersions.length > 0;
   const selectedKind = selected ? artworkKind(selected.input.kind, selected.svg) : currentKind;
-  const previewKind = selectedKind;
+  const showSelectedArtwork = !!selected && (selected.input.kind === session.input.kind || previewOverrideId === selected.id);
+  const inputChanged = showSelectedArtwork && JSON.stringify(selected.input) !== JSON.stringify(session.input);
+  const previewKind = showSelectedArtwork ? selectedKind : currentKind;
   const q = questions[session.input.kind][session.question];
   const activeAnswer = session.answers[session.question] || "";
   useEffect(() => {
@@ -657,6 +663,12 @@ export default function App() {
     }
   }, [workspace, recoveryAvailable]);
   useEffect(() => { workspaceRef.current = workspace; }, [workspace]);
+  useEffect(() => {
+    if (!selected || selected.input.kind === session.input.kind || previewOverrideId === selected.id) return;
+    setSession((current) => current.selected === selected.id
+      ? { ...current, selected: "", copy: [], copyDirty: false, staticConfirmed: false, motionStage: "", motionSelected: [], previewMotionId: "" }
+      : current);
+  }, [selected?.id, session.input.kind, previewOverrideId]);
   useEffect(() => {
     const target = Array.from(versionList.current?.querySelectorAll<HTMLElement>("[data-version-id]") ?? [])
       .find((element) => element.dataset.versionId === session.selected);
@@ -692,6 +704,7 @@ export default function App() {
   useEffect(
     () => () => {
       generation.current++;
+      detailTransition.current++;
     },
     [],
   );
@@ -717,13 +730,25 @@ export default function App() {
     return () => document.removeEventListener("pointerdown", closeOutside);
   }, [accountMenuOpen]);
   function updateInput(patch: Partial<Input>) {
+    const nextKind = patch.kind || session.input.kind;
+    const activeSelection = session.versions.find((version) => version.id === session.selected);
+    if (activeSelection && activeSelection.input.kind !== nextKind) setPreviewOverrideId("");
     setSession((current) => {
       const input = { ...current.input, ...patch };
       const kindChanged = !!patch.kind && patch.kind !== current.input.kind;
       const answers = kindChanged ? [] : current.answers;
+      const currentSelection = current.versions.find((version) => version.id === current.selected);
+      const clearSelection = !!currentSelection && currentSelection.input.kind !== input.kind;
       return {
         ...current,
         input,
+        selected: clearSelection ? "" : current.selected,
+        copy: clearSelection ? [] : current.copy,
+        copyDirty: clearSelection ? false : current.copyDirty,
+        staticConfirmed: clearSelection ? false : current.staticConfirmed,
+        motionStage: clearSelection ? "" : current.motionStage,
+        motionSelected: clearSelection ? [] : current.motionSelected,
+        previewMotionId: clearSelection ? "" : current.previewMotionId,
         answers,
         question: kindChanged ? 0 : current.question,
         prompt: makePrompt(input, answers),
@@ -731,6 +756,23 @@ export default function App() {
       };
     });
     setError("");
+  }
+  function startDetailsGeneration() {
+    if (detailLoading) return;
+    if (!brandName(session.input)) {
+      setError("请填写品牌名称。");
+      return;
+    }
+    const token = ++detailTransition.current;
+    const projectId = workspaceRef.current.activeProjectId;
+    setError("");
+    setDetailLoading(true);
+    setSession((current) => ({ ...current, panel: "questions", question: 0 }));
+    setCustomAnswer("");
+    window.setTimeout(() => {
+      if (token !== detailTransition.current || workspaceRef.current.activeProjectId !== projectId) return;
+      setDetailLoading(false);
+    }, 1250);
   }
   function notice(message: string) {
     setToast(message);
@@ -1109,10 +1151,13 @@ export default function App() {
 
   function newProject() {
     generation.current++;
+    detailTransition.current++;
     uploadGeneration.current++;
+    setPreviewOverrideId("");
     pendingCompletion.current = "";
     document.title = baseTitle.current;
     setLoading(false);
+    setDetailLoading(false);
     const now = new Date().toISOString();
     const session = emptySession();
     const project: SavedProject = { id: session.id, title: projectTitle(session), created: now, updated: now, session };
@@ -1138,10 +1183,13 @@ export default function App() {
       return;
     }
     generation.current++;
+    detailTransition.current++;
     uploadGeneration.current++;
+    setPreviewOverrideId("");
     pendingCompletion.current = "";
     document.title = baseTitle.current;
     setLoading(false);
+    setDetailLoading(false);
     const nextWorkspace = { ...workspaceRef.current, activeProjectId: projectId };
     workspaceRef.current = nextWorkspace;
     setWorkspace(nextWorkspace);
@@ -1154,8 +1202,8 @@ export default function App() {
     setStyleUploadError("");
     notice("已打开历史项目。");
   }
-  let preview = `/artworks/${session.input.kind}-initial.svg`;
-  if (selected) {
+  let preview = "";
+  if (showSelectedArtwork && selected) {
     try {
       preview = versionPreview(selected);
     } catch {
@@ -1236,18 +1284,19 @@ export default function App() {
           <div className="canvas-toolbar">
             <div className="canvas-title">
               <Layers size={16} />
-              <span>{selected ? `版本 ${selected.number}` : "创作预览"}</span>
-              {isGif(selected) && <span className="phase-tag gif-badge">GIF</span>}
+              <span>{showSelectedArtwork && selected ? `版本 ${selected.number}` : "创作预览"}</span>
+              {showSelectedArtwork && isGif(selected) && <span className="phase-tag gif-badge">GIF</span>}
             </div>
             <div className="canvas-controls">
               <span>
-                {selected
+                {showSelectedArtwork && selected
                   ? selectedKind.size
                   : currentKind.size}
               </span>
               <button
                 className="icon-button"
                 aria-label="放大预览"
+                disabled={!showSelectedArtwork || loading || detailLoading}
                 onClick={() => setZoom(true)}
               >
                 <Maximize2 size={15} />
@@ -1255,11 +1304,18 @@ export default function App() {
             </div>
           </div>
           <div className={`artboard-space ${loading ? "is-loading" : ""} ${leftTool ? "has-version-tools" : ""}`}>
-            <img
-              className={`artwork artwork-${selected?.input.kind || session.input.kind}`}
-              src={preview}
-              alt={`${brandName(selected?.input || session.input)}的${previewKind.label}${selected ? `版本${selected.number}` : "示例"}`}
-            />
+            {showSelectedArtwork && selected ? (
+              <img
+                className={`artwork artwork-${selected.input.kind}`}
+                src={preview}
+                alt={`${brandName(selected.input)}的${previewKind.label}版本${selected.number}`}
+              />
+            ) : (
+              <div className="artboard-placeholder" role="img" aria-label="作品尚未生成">
+                <span className="artboard-placeholder-icon"><Layers size={20} /></span>
+                <span>作品将在这里呈现</span>
+              </div>
+            )}
 
             {loading && (
               <div className="generation-overlay" role="status" aria-live="polite">
@@ -1270,13 +1326,13 @@ export default function App() {
               </div>
             )}
           </div>
-          <div className="artwork-actions">
+          {showSelectedArtwork && selected && <div className="artwork-actions">
             <span>
-              {isGif(selected) ? selected?.motionTitle : session.copyDirty ? "文案已实时保存到当前版本" : inputChanged ? "方向已修改，当前保留上一版作品" : selected
-                ? `创建于 ${new Date(selected.created).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}`
+              {showSelectedArtwork && selected
+                ? isGif(selected) ? selected.motionTitle : session.copyDirty ? "文案已实时保存到当前版本" : inputChanged ? "方向已修改，当前保留上一版作品" : `创建于 ${new Date(selected.created).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}`
                 : ""}
             </span>
-            {selected && (
+            {showSelectedArtwork && selected && (
               <div className="artwork-action-buttons">
                 <button
                   disabled={loading || isGif(selected)}
@@ -1294,8 +1350,8 @@ export default function App() {
                 </button>
               </div>
             )}
-          </div>
-          {leftTool && selected && (
+          </div>}
+          {leftTool && showSelectedArtwork && selected && (
             <section className="version-tool-panel" aria-label={`版本 ${selected.number}${leftTool === "copy" ? "文案编辑" : leftTool === "motion" ? "生成动态" : "下载格式"}`}>
               <div className="version-tool-header">
                 <strong>{leftTool === "copy" ? "编辑文字" : leftTool === "motion" ? "生成动态" : "下载作品"}<small> · 版本 {selected.number}</small></strong>
@@ -1414,6 +1470,7 @@ export default function App() {
                     aria-pressed={session.selected === v.id}
                     disabled={loading}
                     onClick={() => {
+                      setPreviewOverrideId(v.id);
                       setSession((s) => ({
                         ...s,
                         selected: v.id,
@@ -1450,21 +1507,24 @@ export default function App() {
         <aside className="side-panel">
           <nav className="panel-tabs" aria-label="创作流程">
             <button
-              disabled={loading}
-              className={session.panel === "input" ? "active" : ""}
+              disabled={loading || detailLoading}
+              className={session.panel === "input" && !detailLoading ? "active" : ""}
               onClick={() => setSession((s) => ({ ...s, panel: "input" }))}
             >
               创作方向
             </button>
             <button
-              disabled={loading}
+              disabled={loading || detailLoading}
               className={session.panel === "questions" ? "active" : ""}
-              onClick={() => setSession((s) => ({ ...s, panel: "questions" }))}
+              onClick={() => {
+                if (session.panel === "input") startDetailsGeneration();
+                else setSession((s) => ({ ...s, panel: "questions" }));
+              }}
             >
               完善细节
             </button>
             <button
-              disabled={loading || session.answers.length < questions[session.input.kind].length}
+              disabled={loading || detailLoading || session.answers.length < questions[session.input.kind].length}
               className={session.panel === "brief" ? "active" : ""}
               onClick={() =>
                 setSession((s) => ({
@@ -1477,8 +1537,12 @@ export default function App() {
               创作提示词
             </button>
           </nav>
-          <fieldset className="panel-content" disabled={loading}>
-            {session.panel === "input" ? (
+          <fieldset className="panel-content" disabled={loading || detailLoading}>
+            {detailLoading ? (
+              <div className="panel-loading" role="status" aria-live="polite">
+                <p className="generation-message">正在根据创作方向生成细节问题…</p>
+              </div>
+            ) : session.panel === "input" ? (
               <>
 
                 <label className="field-label" htmlFor="brand">
@@ -1764,7 +1828,7 @@ export default function App() {
 
             ) : null}
           </fieldset>
-          <div className="panel-footer">
+          {!detailLoading && <div className="panel-footer">
             {error && (
               <div role="alert" className="error-box">
                 <span>{error}</span>
@@ -1785,16 +1849,8 @@ export default function App() {
               <>
                 <button
                   className="button primary full"
-                  disabled={loading}
-                  onClick={() => {
-                    if (!brandName(session.input)) {
-                      setError("请填写品牌名称。");
-                      return;
-                    }
-                    setSession((s) => ({ ...s, panel: "questions", question: 0 }));
-                    setCustomAnswer("");
-                    setError("");
-                  }}
+                  disabled={loading || detailLoading}
+                  onClick={startDetailsGeneration}
                 >
                   继续完善细节
                 </button>
@@ -1841,20 +1897,17 @@ export default function App() {
                   disabled={loading || !session.prompt.trim()}
                   onClick={() =>
                     generate(
-                      session.versions.length ? "final" : "initial",
-                      session.versions.filter((v) => v.stage === "final" && !isGif(v))
-                          .length %
-                          2 ===
-                          1,
+                      hasCurrentKindVersion ? "final" : "initial",
+                      currentKindVersions.filter((version) => version.stage === "final").length % 2 === 1,
                     )
                   }
                 >
                   <Sparkles size={16} />
-                  {session.versions.length ? "再次生成" : "立即生成"}
+                  {hasCurrentKindVersion ? "再次生成" : "立即生成"}
                 </button>
               </>
             ) : null}
-          </div>
+          </div>}
         </aside>
       </main>
 
@@ -1864,7 +1917,7 @@ export default function App() {
           {toast}
         </div>
       )}
-      {zoom && (
+      {zoom && showSelectedArtwork && selected && (
         <div className="modal-backdrop" onClick={() => setZoom(false)}>
           <div
             className="zoom-modal"

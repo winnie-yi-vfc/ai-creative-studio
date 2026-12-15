@@ -326,6 +326,25 @@ select {
   object-fit: contain;
   filter: drop-shadow(0 8px 15px #20312616);
 }
+.artboard-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  color: #8a948d;
+  font-size: 12px;
+  text-align: center;
+}
+.artboard-placeholder-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid #d8ddda;
+  border-radius: 50%;
+  background: #f7f8f7;
+  color: #8d9891;
+}
 .artwork-sticker {
   height: 390px;
 }
@@ -576,6 +595,13 @@ select {
   padding: 24px 25px 18px;
   flex: 1;
 }
+.panel-loading {
+  display: grid;
+  width: 100%;
+  min-height: 100%;
+  place-items: center;
+}
+.panel-loading .generation-message { max-width: 90%; font-size: 13px; }
 .panel-intro {
   margin-bottom: 24px;
 }
