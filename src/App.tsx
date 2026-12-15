@@ -657,7 +657,6 @@ export default function App() {
   const showSelectedArtwork = !!selected && (selected.input.kind === session.input.kind || previewOverrideId === selected.id);
   const previewKind = showSelectedArtwork ? selectedKind : currentKind;
   const detailQuestions = questions[session.input.kind];
-  const answeredCount = detailQuestions.filter((_, index) => !!session.answers[index]?.trim()).length;
   useEffect(() => {
     try {
       localStorage.setItem(projectStorageKey, JSON.stringify(workspace));
@@ -1511,7 +1510,7 @@ export default function App() {
               }
               aria-label="提示词"
             >
-              <span aria-hidden="true">🪄</span>提示词
+              <span aria-hidden="true">✨</span>提示词
             </button>
           </nav>
           <fieldset className="panel-content" disabled={loading || detailLoading}>
@@ -1716,23 +1715,16 @@ export default function App() {
               </>
             ) : session.panel === "questions" ? (
               <>
-                <div className="question-progress-sticky" role="status" aria-live="polite">
-                  <div className="question-progress-head">
-                    <span>作答进度</span>
-                    <strong>{answeredCount} / {detailQuestions.length}</strong>
-                  </div>
-                  <div className="progress-track" aria-hidden="true">
-                    <i style={{ width: `${(answeredCount / detailQuestions.length) * 100}%` }} />
-                  </div>
-                  <small className="question-progress-note">未填写的问题会按创作方向补全</small>
-                </div>
                 <div className="details-question-list">
                   {detailQuestions.map((question, index) => {
                     const value = session.answers[index] || "";
                     const selectedOption = question.options.includes(value);
                     return (
                       <section className="detail-question" key={question.title}>
-                        <p className="question-label detail-question-title">{question.title}</p>
+                        <div className="detail-question-heading">
+                          <p className="question-label detail-question-title">{question.title}</p>
+                          <span className="detail-question-optional">选填</span>
+                        </div>
                         <p className="detail-question-hint">{question.hint}</p>
                         <div className="answer-options">
                           {question.options.map((option) => (
