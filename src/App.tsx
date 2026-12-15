@@ -103,6 +103,25 @@ const kinds: { id: Kind; label: string; en: string; size: string; ratio: string;
   },
   { id: "poster", label: "活动海报", en: "Poster", size: "900 × 1200", ratio: "3:4", width: 900, height: 1200 },
 ];
+function artworkKind(kind: Kind, svg: string) {
+  const base = kinds.find((item) => item.id === kind)!;
+  const raw = svg.match(/viewBox=["']([^"']+)["']/i)?.[1];
+  const values = raw?.trim().split(/[\s,]+/).map(Number);
+  const width = values?.length === 4 ? values[2] : NaN;
+  const height = values?.length === 4 ? values[3] : NaN;
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return base;
+  let a = Math.round(width);
+  let b = Math.round(height);
+  while (b) [a, b] = [b, a % b];
+  const divisor = a || 1;
+  return {
+    ...base,
+    width,
+    height,
+    size: `${Math.round(width)} × ${Math.round(height)}`,
+    ratio: `${Math.round(width / divisor)}:${Math.round(height / divisor)}`,
+  };
+}
 const initialInput: Input = {
   brand: "VF集团",
   customBrand: "",
@@ -625,7 +644,7 @@ export default function App() {
   const sortedProjects = [...workspace.projects].sort((a, b) => b.updated.localeCompare(a.updated));
   const inputChanged = !!selected && JSON.stringify(selected.input) !== JSON.stringify(session.input);
   const currentKind = kinds.find((k) => k.id === session.input.kind)!;
-  const selectedKind = kinds.find((k) => k.id === (selected?.input.kind || session.input.kind))!;
+  const selectedKind = selected ? artworkKind(selected.input.kind, selected.svg) : currentKind;
   const previewKind = selectedKind;
   const q = questions[session.input.kind][session.question];
   const activeAnswer = session.answers[session.question] || "";
@@ -975,7 +994,7 @@ export default function App() {
         const idea = selectedIdeas[index];
         await new Promise((resolve) => window.setTimeout(resolve, 300));
         if (token !== generation.current) return;
-        const dimensions = kinds.find((kind) => kind.id === selected.input.kind)!;
+        const dimensions = artworkKind(selected.input.kind, selected.svg);
         const blob = await renderMotionGif(svg, dimensions.width, dimensions.height, idea.id);
         generated.push({
           ...selected,
@@ -1021,7 +1040,7 @@ export default function App() {
     const image = new Image();
     image.onload = () => {
       try {
-        const dimensions = kinds.find((kind) => kind.id === version.input.kind)!;
+        const dimensions = artworkKind(version.input.kind, version.svg);
         const canvas = document.createElement("canvas");
         canvas.width = dimensions.width;
         canvas.height = dimensions.height;
@@ -1223,7 +1242,7 @@ export default function App() {
             <div className="canvas-controls">
               <span>
                 {selected
-                  ? kinds.find((k) => k.id === selected.input.kind)!.size
+                  ? selectedKind.size
                   : currentKind.size}
               </span>
               <button
