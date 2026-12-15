@@ -1500,7 +1500,7 @@ select {
   text-align: left;
 }
 .motion-ideas button.selected { border-color: #909e94; background: #f7f9f7; }
-.motion-radio { width: 16px; height: 16px; flex: 0 0 16px; display: grid; place-items: center; border: 1px solid #cfd7d1; border-radius: 50%; color: #52665a; }
+.motion-checkbox { width: 16px; height: 16px; flex: 0 0 16px; display: grid; place-items: center; border: 1px solid #cfd7d1; border-radius: 4px; color: #52665a; }
 .motion-ideas button > span:last-child { display: grid; gap: 4px; }
 .motion-ideas strong { color: #47524b; font-size: 11px; font-weight: 500; }
 .motion-ideas small { color: #87918a; font-size: 10px; }

@@ -421,7 +421,7 @@ function normalizeSession(value: unknown, idOverride?: string): Session | null {
     motionStage: !selectedVersion ? "" : !selectedVersion.staticConfirmed ? "confirm-static"
       : motionVariants.some((variant) => variant.versionId === selected) ? "done"
       : validMotionStage(raw.motionStage) && ["ask", "choose", "done"].includes(String(raw.motionStage)) ? raw.motionStage! : "choose",
-    motionSelected: Array.isArray(raw.motionSelected) ? raw.motionSelected.filter((value): value is string => typeof value === "string").slice(0, 1) : [],
+    motionSelected: Array.isArray(raw.motionSelected) ? raw.motionSelected.filter((value): value is string => typeof value === "string") : [],
     motionVariants: [],
     previewMotionId: "",
   };
@@ -489,7 +489,7 @@ function makePrompt(input: Input, answers: string[]) {
   return `为「${brandName(input)}」创作${kinds.find((k) => k.id === input.kind)!.label}的纯视觉画面。\n${styleLine}\n创作方向：${input.description.trim() || "结合品牌气质，以清晰构图、简洁色彩呈现。"}\n${questions[input.kind].map((q, i) => `${q.title} ${answers[i] || "由创作方向决定"}`).join("\n")}\n画面要求：不生成任何文字、字母或品牌标识；保持画面干净，为后续单独排版预留位置。${referenceNote}${input.styleReference ? "\n参考用户上传的视觉风格图片。" : ""}`;
 }
 function selectLoadingMessage(mode: "static" | "gif", input: Input) {
-  if (mode === "gif") return "正在为这张静态作品制作动态版本…";
+  if (mode === "gif") return "正在为这张静态作品制作动效版本…";
   const messages = [
     `正在为「${brandName(input)}」生成新的视觉画面…`,
     "画面正在慢慢成形…",
@@ -969,7 +969,9 @@ export default function App() {
   function selectMotion(id: string) {
     setSession((current) => ({
       ...current,
-      motionSelected: current.motionSelected[0] === id ? [] : [id],
+      motionSelected: current.motionSelected.includes(id)
+        ? current.motionSelected.filter((selectedId) => selectedId !== id)
+        : [...current.motionSelected, id],
     }));
   }
 
@@ -987,14 +989,14 @@ export default function App() {
     const ideas = motionIdeas[selected.input.kind];
     const selectedIdeas = all ? ideas : ideas.filter((idea) => session.motionSelected.includes(idea.id));
     if (!selectedIdeas.length) {
-      setToolError("请先选择一个动态方案，或选择全部对比。");
+      setToolError("请先选择一个动效方案，或选择全部生成。");
       return;
     }
     const token = ++generation.current;
     const projectId = workspace.activeProjectId;
     setLoadingMessage(selectLoadingMessage("gif", selected.input));
     pendingCompletion.current = "";
-    document.title = "正在生成动态版本 · AI Creative Studio";
+    document.title = "正在生成动效版本 · AI Creative Studio";
     setLoading(true);
     setToolError("");
     try {
@@ -1115,7 +1117,7 @@ export default function App() {
     if (!selected || isGif(selected)) return;
     setLeftTool("motion");
     setToolError("");
-    setSession((current) => ({ ...current, motionSelected: [], motionStage: selected.staticConfirmed ? "choose" : "confirm-static" }));
+    setSession((current) => ({ ...current, motionStage: selected.staticConfirmed ? "choose" : "confirm-static" }));
   }
 
   function newProject() {
@@ -1309,8 +1311,8 @@ export default function App() {
                   <Pencil size={15} />
                   编辑文字
                 </button>
-                <button disabled={loading || isGif(selected)} className="text-button" onClick={openMotion} title={isGif(selected) ? "选择静态版本生成动态" : "为当前静态版本生成动态"}>
-                  <Film size={15} />生成动态
+                <button disabled={loading || isGif(selected)} className="text-button" onClick={openMotion} title={isGif(selected) ? "选择静态版本生成动效" : "为当前静态版本生成动效"}>
+                  <Film size={15} />生成动效
                 </button>
                 <button disabled={loading} className="button secondary compact" onClick={openExport}>
                   <Download size={15} />下载
@@ -1319,9 +1321,9 @@ export default function App() {
             )}
           </div>}
           {leftTool && showSelectedArtwork && selected && (
-            <section className="version-tool-panel" aria-label={`版本 ${selected.number}${leftTool === "copy" ? "文案编辑" : leftTool === "motion" ? "生成动态" : "下载格式"}`}>
+            <section className="version-tool-panel" aria-label={`版本 ${selected.number}${leftTool === "copy" ? "文案编辑" : leftTool === "motion" ? "生成动效" : "下载格式"}`}>
               <div className="version-tool-header">
-                <strong>{leftTool === "copy" ? "编辑文字" : leftTool === "motion" ? "生成动态" : "下载作品"}<small> · 版本 {selected.number}</small></strong>
+                <strong>{leftTool === "copy" ? "编辑文字" : leftTool === "motion" ? "生成动效" : "下载作品"}<small> · 版本 {selected.number}</small></strong>
                 <button className="icon-button" aria-label="关闭版本工具" onClick={() => setLeftTool(null)}><X size={17} /></button>
               </div>
               <fieldset className="version-tool-body" disabled={loading}>
@@ -1355,7 +1357,7 @@ export default function App() {
                     <span className="field-label">选择下载格式</span>
                     <div className={`download-format-options ${isGif(selected) ? "gif-format" : ""}`} role="group" aria-label="下载格式">
                       {isGif(selected) ? (
-                        <button className="download-format-button active" aria-pressed="true"><strong>GIF</strong><small>动态图片</small></button>
+                        <button className="download-format-button active" aria-pressed="true"><strong>GIF</strong><small>动效图片</small></button>
                       ) : (["png", "jpg", "svg"] as const).map((format) => (
                         <button key={format} className="download-format-button" aria-pressed={downloadFormat === format} onClick={() => setDownloadFormat(format)}>
                           <strong>{format.toUpperCase()}</strong><small>{format === "png" ? "清晰位图" : format === "jpg" ? "通用图片" : "矢量图"}</small>
@@ -1374,13 +1376,13 @@ export default function App() {
                       </div>
                     ) : (
                       <div className="motion-stage">
-                        <h2>选择动态想法</h2>
-                        <p>选一个方向，或全部生成后在作品版本中比较。</p>
-                        <div className="motion-ideas">
+                        <h2>选择动效想法</h2>
+                        <p>可多选，也可以全部生成后在作品版本中比较效果。</p>
+                        <div className="motion-ideas" role="group" aria-label="动效想法，可多选">
                           {motionIdeas[selected.input.kind].map((idea) => (
                             <button key={idea.id} className={session.motionSelected.includes(idea.id) ? "selected" : ""}
                               aria-pressed={session.motionSelected.includes(idea.id)} onClick={() => selectMotion(idea.id)}>
-                              <span className="motion-radio">{session.motionSelected.includes(idea.id) && <Check size={11} />}</span>
+                              <span className="motion-checkbox">{session.motionSelected.includes(idea.id) && <Check size={11} />}</span>
                               <span><strong>{idea.title}</strong><small>{idea.detail}</small></span>
                             </button>
                           ))}
@@ -1562,7 +1564,7 @@ export default function App() {
                     </button>
                   ))}
                 </div>
-                <span className="field-label">视觉风格 <span>可选</span></span>
+                <span className="field-label">视觉风格 <span>选填</span></span>
                 <div className="style-grid" role="group" aria-label="视觉风格">
                   {styleOptions.map((option) => (
                     <button
@@ -1631,7 +1633,7 @@ export default function App() {
                   </div>
                 )}
                 <span className="field-label">
-                  参考图片 <span>可选</span>
+                  参考图片 <span>选填</span>
                 </span>
                 <input
                   ref={uploadInput}
@@ -1689,7 +1691,7 @@ export default function App() {
                 </button>
                 {uploadError && <p className="field-error">{uploadError}</p>}
                 <label className="field-label" htmlFor="description">
-                  创作方向 <span>可选</span>
+                  创作方向 <span>选填</span>
                 </label>
                 <textarea
                   id="description"
