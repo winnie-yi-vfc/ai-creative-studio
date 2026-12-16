@@ -806,6 +806,7 @@
 @media (max-width: 760px) {
   .community-view { padding: 30px 24px 48px; }
   .community-heading { align-items: flex-start; padding-bottom: 19px; }
+  .community-heading-actions { flex-direction: column; align-items: flex-end; gap: 8px; }
   .community-count { padding-top: 3px; }
   .community-toolbar { gap: 8px; margin-bottom: 18px; }
   .community-filters { order: 1; width: calc(100% - 190px); }
@@ -830,6 +831,28 @@
   .community-modal-topline { margin-bottom: 14px; }
   .community-modal-info > h2 { font-size: 22px; }
   .community-comments { margin-top: 18px; }
+}
+
+.community-heading-actions { display: flex; align-items: center; gap: 16px; }
+.community-publish-picker { position: relative; z-index: 5; }
+.community-publish-trigger { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; padding: 8px 12px; border: 1px solid rgba(88, 74, 107, .2); background: rgba(255, 255, 255, .62); color: #4d4658; font-size: 12px; font-weight: 500; white-space: nowrap; -webkit-backdrop-filter: blur(20px) saturate(140%); backdrop-filter: blur(20px) saturate(140%); transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease; }
+.community-publish-trigger:hover,
+.community-publish-trigger[aria-expanded="true"] { border-color: rgba(116, 95, 139, .4); background: rgba(255, 255, 255, .84); transform: translateY(-1px); }
+.community-publish-menu { position: absolute; top: calc(100% + 8px); right: 0; z-index: 30; display: grid; gap: 3px; width: min(320px, calc(100vw - 32px)); max-height: min(360px, 62vh); padding: 8px; overflow: auto; border: 1px solid rgba(255, 255, 255, .9); background: rgba(255, 255, 255, .78); box-shadow: 0 18px 48px rgba(41, 31, 56, .16), 0 1px 0 rgba(255, 255, 255, .9) inset; -webkit-backdrop-filter: blur(28px) saturate(145%); backdrop-filter: blur(28px) saturate(145%); animation: community-rise-in 140ms ease-out both; }
+.community-publish-menu-title { padding: 6px 9px 7px; color: #777181; font-size: 10px; line-height: 1.4; }
+.community-publish-menu > button { display: grid; gap: 3px; width: 100%; min-width: 0; padding: 9px; border: 1px solid transparent; background: transparent; color: #363240; text-align: left; transition: border-color 140ms ease, background-color 140ms ease; }
+.community-publish-menu > button:hover:not(:disabled) { border-color: rgba(116, 95, 139, .16); background: rgba(249, 246, 252, .88); }
+.community-publish-menu > button:disabled { opacity: .48; cursor: not-allowed; }
+.community-publish-project-title { overflow: hidden; font-size: 12px; font-weight: 500; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.community-publish-menu > button small { color: #817b8c; font-size: 10px; line-height: 1.45; }
+.community-publish-menu > p { margin: 0; padding: 12px 9px; color: #777181; font-size: 11px; }
+
+.app[data-theme="colorwash"] .community-view {
+  --community-ink: #292632;
+  --community-muted: #777180;
+  --community-line: rgba(59, 50, 71, .12);
+  --community-violet: #766487;
+  --community-soft-violet: #f0ebf7;
 }
 
 @media (max-width: 620px) {
@@ -863,4 +886,95 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Colorwash uses one crisp 2px component shape and the same white glass as the studio panels. */
+.app[data-theme="colorwash"] .community-view { background: transparent; color: #292632; }
+.app[data-theme="colorwash"] .community-heading h1,
+.app[data-theme="colorwash"] .community-card-title,
+.app[data-theme="colorwash"] .community-modal-info > h2 { color: #292632 !important; }
+.app[data-theme="colorwash"] .community-card,
+.app[data-theme="colorwash"] .community-card-art,
+.app[data-theme="colorwash"] .community-filter,
+.app[data-theme="colorwash"] .community-sort-trigger,
+.app[data-theme="colorwash"] .community-sort-menu,
+.app[data-theme="colorwash"] .community-sort-option,
+.app[data-theme="colorwash"] .community-publish-trigger,
+.app[data-theme="colorwash"] .community-publish-menu,
+.app[data-theme="colorwash"] .community-publish-menu > button,
+.app[data-theme="colorwash"] .community-card-ratio,
+.app[data-theme="colorwash"] .community-modal,
+.app[data-theme="colorwash"] .community-icon-action,
+.app[data-theme="colorwash"] .community-detail-tags span,
+.app[data-theme="colorwash"] .community-modal-like,
+.app[data-theme="colorwash"] .community-modal-copy,
+.app[data-theme="colorwash"] .community-no-comments,
+.app[data-theme="colorwash"] .community-comment-form textarea,
+.app[data-theme="colorwash"] .community-comment-form button,
+.app[data-theme="colorwash"] .community-empty-icon,
+.app[data-theme="colorwash"] .community-reset { border-radius: 2px; }
+.app[data-theme="colorwash"] .community-card { border-color: rgba(255, 255, 255, .82); background: rgba(255, 255, 255, .62); box-shadow: 0 14px 34px rgba(49, 37, 64, .08), 0 1px 0 rgba(255, 255, 255, .86) inset; -webkit-backdrop-filter: blur(26px) saturate(140%); backdrop-filter: blur(26px) saturate(140%); }
+.app[data-theme="colorwash"] .community-card:hover { box-shadow: 0 18px 42px rgba(49, 37, 64, .11), 0 1px 0 rgba(255, 255, 255, .92) inset; }
+.app[data-theme="colorwash"] .community-card-art { background: rgba(255, 255, 255, .56); -webkit-backdrop-filter: blur(20px) saturate(135%); backdrop-filter: blur(20px) saturate(135%); }
+.app[data-theme="colorwash"] .community-modal { border-color: rgba(255, 255, 255, .88); background: rgba(255, 255, 255, .78); box-shadow: 0 28px 88px rgba(36, 26, 50, .26), 0 1px 0 rgba(255, 255, 255, .94) inset; -webkit-backdrop-filter: blur(32px) saturate(145%); backdrop-filter: blur(32px) saturate(145%); }
+.app[data-theme="colorwash"] .community-modal-art-panel { background: linear-gradient(0deg, rgba(238, 224, 242, .54), rgba(255, 255, 255, .3) 68%, rgba(255, 255, 255, .72)); }
+.app[data-theme="colorwash"] .community-modal-info { background: rgba(255, 255, 255, .52); -webkit-backdrop-filter: blur(26px) saturate(140%); backdrop-filter: blur(26px) saturate(140%); }
+.app[data-theme="colorwash"] .community-modal-art-stage img,
+.app[data-theme="colorwash"] .community-card-art img { opacity: 1; filter: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.app[data-theme="colorwash"] .community-comment-form textarea { background: rgba(255, 255, 255, .68); color: #393540; }
+.app[data-theme="colorwash"] .community-comment-form button { background: rgba(240, 235, 247, .86); color: #625472; }
+.app[data-theme="colorwash"] .community-publish-menu { border-color: rgba(255, 255, 255, .9); background: rgba(255, 255, 255, .78); -webkit-backdrop-filter: blur(28px) saturate(145%); backdrop-filter: blur(28px) saturate(145%); }
+.app[data-theme="colorwash"] .community-publish-trigger { background: rgba(255, 255, 255, .52); }
+.app[data-theme="colorwash"] .community-publish-trigger:hover,
+.app[data-theme="colorwash"] .community-publish-trigger[aria-expanded="true"] { background: rgba(255, 255, 255, .78); }
+
+@media (max-width: 760px) {
+  .community-heading-actions { align-items: flex-end; gap: 8px; }
+}
+
+/* The detail dialog is portaled to body, so Colorwash must be keyed from the app theme. */
+:root[data-ui-theme="colorwash"] .community-modal-backdrop { background: rgba(39, 32, 49, .34); }
+:root[data-ui-theme="colorwash"] .community-modal-backdrop .community-modal,
+:root[data-ui-theme="colorwash"] .community-modal-backdrop .community-icon-action,
+:root[data-ui-theme="colorwash"] .community-modal-backdrop .community-detail-tags span,
+:root[data-ui-theme="colorwash"] .community-modal-backdrop .community-modal-like,
+:root[data-ui-theme="colorwash"] .community-modal-backdrop .community-modal-copy,
+:root[data-ui-theme="colorwash"] .community-modal-backdrop .community-no-comments,
+:root[data-ui-theme="colorwash"] .community-modal-backdrop .community-comment-form textarea,
+:root[data-ui-theme="colorwash"] .community-modal-backdrop .community-comment-form button { border-radius: 2px; }
+:root[data-ui-theme="colorwash"] .community-modal-backdrop .community-modal {
+  border-color: rgba(255, 255, 255, .88);
+  background: rgba(255, 255, 255, .78);
+  box-shadow: 0 28px 88px rgba(36, 26, 50, .26), 0 1px 0 rgba(255, 255, 255, .94) inset;
+  -webkit-backdrop-filter: blur(32px) saturate(145%);
+  backdrop-filter: blur(32px) saturate(145%);
+}
+:root[data-ui-theme="colorwash"] .community-modal-backdrop .community-modal-art-panel {
+  background: linear-gradient(0deg, rgba(238, 224, 242, .54), rgba(255, 255, 255, .3) 68%, rgba(255, 255, 255, .72));
+}
+:root[data-ui-theme="colorwash"] .community-modal-backdrop .community-modal-info {
+  background: rgba(255, 255, 255, .52);
+  -webkit-backdrop-filter: blur(26px) saturate(140%);
+  backdrop-filter: blur(26px) saturate(140%);
+}
+:root[data-ui-theme="colorwash"] .community-modal-backdrop .community-icon-action,
+:root[data-ui-theme="colorwash"] .community-modal-backdrop .community-modal-like,
+:root[data-ui-theme="colorwash"] .community-modal-backdrop .community-detail-tags span,
+:root[data-ui-theme="colorwash"] .community-modal-backdrop .community-no-comments,
+:root[data-ui-theme="colorwash"] .community-modal-backdrop .community-comment-form textarea {
+  border-color: rgba(255, 255, 255, .8);
+  background: rgba(255, 255, 255, .62);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(140%);
+}
+:root[data-ui-theme="colorwash"] .community-modal-backdrop .community-modal-copy,
+:root[data-ui-theme="colorwash"] .community-modal-backdrop .community-comment-form button {
+  border-color: #756585;
+  background: rgba(117, 101, 133, .92);
+  color: #fff;
+}
+:root[data-ui-theme="colorwash"] .community-modal-backdrop .community-modal-art-stage img { opacity: 1; filter: none; }
+
+@media (max-width: 760px) {
+  .community-heading-actions { align-items: flex-end; gap: 8px; }
 }

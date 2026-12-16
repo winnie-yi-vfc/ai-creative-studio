@@ -9,6 +9,7 @@ import {
   Maximize2,
   MessageCircle,
   Plus,
+  Share2,
   X,
 } from "lucide-react";
 import "./community.css";
@@ -31,9 +32,19 @@ export interface CommunityArtwork {
 
 export interface CommunityViewProps {
   items: CommunityArtwork[];
+  projects: CommunityProjectOption[];
   onLike: (id: string) => void;
   onCopy: (item: CommunityArtwork) => void;
   onDownload: (item: CommunityArtwork) => void;
+  onPublishProject: (projectId: string, trigger: HTMLButtonElement | null) => void;
+}
+
+export interface CommunityProjectOption {
+  id: string;
+  title: string;
+  updated: string;
+  kindLabel: string;
+  versionCount: number;
 }
 
 type LocalComment = { id: number; text: string; createdAt: string };
@@ -61,7 +72,7 @@ function dateLabel(value: string) {
   return new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "short", day: "numeric" }).format(date);
 }
 
-export function CommunityView({ items, onLike, onCopy, onDownload }: CommunityViewProps) {
+export function CommunityView({ items, projects, onLike, onCopy, onDownload, onPublishProject }: CommunityViewProps) {
   const [kindFilter, setKindFilter] = useState("all");
   const [sortOrder, setSortOrder] = useState<SortOrder>("latest");
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
@@ -69,10 +80,16 @@ export function CommunityView({ items, onLike, onCopy, onDownload }: CommunityVi
   const [commentDraft, setCommentDraft] = useState("");
   const [commentsByArtwork, setCommentsByArtwork] = useState<Record<string, LocalComment[]>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [publishMenuOpen, setPublishMenuOpen] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   const sortMenuRef = useRef<HTMLDivElement>(null);
+  const publishMenuRef = useRef<HTMLDivElement>(null);
+  const publishMenuElementRef = useRef<HTMLDivElement>(null);
   const sortTriggerRef = useRef<HTMLButtonElement>(null);
+  const publishTriggerRef = useRef<HTMLButtonElement>(null);
   const sortOptionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const publishOptionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const publishInitialFocusRef = useRef<"first" | "last">("first");
   const closeRef = useRef<HTMLButtonElement>(null);
   const lastFocusRef = useRef<HTMLElement | null>(null);
   const commentIdRef = useRef(0);
@@ -110,6 +127,39 @@ export function CommunityView({ items, onLike, onCopy, onDownload }: CommunityVi
       document.removeEventListener("keydown", closeOnEscape);
     };
   }, [sortMenuOpen]);
+
+  useEffect(() => {
+    if (!publishMenuOpen) return;
+    const focusFrame = window.requestAnimationFrame(() => {
+      const enabledOptions = publishOptionRefs.current.filter((option): option is HTMLButtonElement => Boolean(option && !option.disabled));
+      const initialOption = publishInitialFocusRef.current === "last" ? enabledOptions.at(-1) : enabledOptions[0];
+      publishOptionRefs.current.forEach((option) => { if (option) option.tabIndex = -1; });
+      if (initialOption) {
+        initialOption.tabIndex = 0;
+        initialOption.focus();
+      } else {
+        publishMenuElementRef.current?.focus();
+      }
+    });
+    const closeOutside = (event: PointerEvent) => {
+      if (!publishMenuRef.current?.contains(event.target as Node)) setPublishMenuOpen(false);
+    };
+    const closeOnEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setPublishMenuOpen(false);
+        publishTriggerRef.current?.focus();
+      } else if (event.key === "Tab" && event.target instanceof Node && publishMenuRef.current?.contains(event.target)) {
+        setPublishMenuOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      window.cancelAnimationFrame(focusFrame);
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [publishMenuOpen]);
 
   useEffect(() => {
     if (!selected) return;
@@ -212,14 +262,88 @@ export function CommunityView({ items, onLike, onCopy, onDownload }: CommunityVi
     }
   };
 
+  const openPublishMenu = (initialFocus: "first" | "last" = "first") => {
+    publishInitialFocusRef.current = initialFocus;
+    setPublishMenuOpen(true);
+  };
+
+  const handlePublishTriggerKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      openPublishMenu("first");
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      openPublishMenu("last");
+    }
+  };
+
+  const handlePublishOptionKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    const enabledOptions = publishOptionRefs.current.filter((option): option is HTMLButtonElement => Boolean(option && !option.disabled));
+    if (!enabledOptions.length) return;
+    const focusOption = (option: HTMLButtonElement) => {
+      publishOptionRefs.current.forEach((candidate) => { if (candidate) candidate.tabIndex = -1; });
+      option.tabIndex = 0;
+      option.focus();
+    };
+    event.preventDefault();
+    if (event.key === "Home") {
+      focusOption(enabledOptions[0]);
+      return;
+    }
+    if (event.key === "End") {
+      focusOption(enabledOptions[enabledOptions.length - 1]);
+      return;
+    }
+    const currentIndex = enabledOptions.indexOf(event.currentTarget);
+    const direction = event.key === "ArrowDown" ? 1 : -1;
+    focusOption(enabledOptions[(currentIndex + direction + enabledOptions.length) % enabledOptions.length]);
+  };
+
   return (
     <section className="community-view" aria-label="灵感社区">
       <header className="community-heading">
         <div>
           <h1>灵感社区</h1>
         </div>
-        <div className="community-count" aria-live="polite">
-          <span>{visibleItems.length.toLocaleString("zh-CN")}</span> 件作品
+        <div className="community-heading-actions">
+          <div className="community-count" aria-live="polite">
+            <span>{visibleItems.length.toLocaleString("zh-CN")}</span> 件作品
+          </div>
+          <div className="community-publish-picker" ref={publishMenuRef}>
+            <button
+              ref={publishTriggerRef}
+              type="button"
+              className="community-publish-trigger"
+              aria-haspopup="menu"
+              aria-expanded={publishMenuOpen}
+              aria-controls="community-publish-project-options"
+              onClick={() => publishMenuOpen ? setPublishMenuOpen(false) : openPublishMenu()}
+              onKeyDown={handlePublishTriggerKeyDown}
+            >
+              <Share2 size={15} aria-hidden="true" />
+              <span>发布作品</span>
+              <ChevronDown size={13} aria-hidden="true" />
+            </button>
+            {publishMenuOpen && <div ref={publishMenuElementRef} className="community-publish-menu" id="community-publish-project-options" role="menu" aria-label="选择历史项目发布" tabIndex={-1}>
+              <div className="community-publish-menu-title">选择要发布的项目</div>
+              {projects.length ? projects.map((project, index) => (
+                <button
+                  ref={(element) => { publishOptionRefs.current[index] = element; }}
+                  key={project.id}
+                  type="button"
+                  role="menuitem"
+                  tabIndex={-1}
+                  disabled={!project.versionCount}
+                  onClick={() => { setPublishMenuOpen(false); publishTriggerRef.current?.focus(); onPublishProject(project.id, publishTriggerRef.current); }}
+                  onKeyDown={handlePublishOptionKeyDown}
+                >
+                  <span className="community-publish-project-title">{project.title}</span>
+                  <small>{project.versionCount ? `${project.kindLabel} · ${project.versionCount} 个版本` : "暂无作品"} · {dateLabel(project.updated)}</small>
+                </button>
+              )) : <p>暂无可发布的项目</p>}
+            </div>}
+          </div>
         </div>
       </header>
 

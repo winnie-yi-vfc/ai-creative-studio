@@ -3,6 +3,8 @@ import {
   Check,
   ChevronDown,
   Download,
+  ArrowRight,
+  MoreHorizontal,
   Film,
   FolderOpen,
   ImagePlus,
@@ -15,6 +17,7 @@ import {
   Plus,
   Share2,
   Sparkles,
+  Trash2,
   UsersRound,
   X,
 } from "lucide-react";
@@ -28,6 +31,14 @@ type LeftTool = "export" | "motion" | null;
 type UiTheme = "classic" | "colorwash";
 type MotionVariant = { id: string; versionId: string; idea: string; title: string; blob: string; created: string };
 type ReferenceImage = { id: string; name: string; src: string; description: string };
+type ConversationMessage = {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  created: string;
+  references: ReferenceImage[];
+  versionId?: string;
+};
 type Input = {
   brand: string;
   customBrand: string;
@@ -67,6 +78,7 @@ type Session = {
   panel: Panel;
   detailsGenerated: boolean;
   answers: string[];
+  conversation: ConversationMessage[];
   question: number;
   prompt: string;
   promptSourceDirty: boolean;
@@ -295,6 +307,7 @@ const emptySession = (id = makeId()): Session => ({
   panel: "input",
   detailsGenerated: false,
   answers: [],
+  conversation: [],
   question: 0,
   prompt: "",
   promptSourceDirty: true,
@@ -365,6 +378,21 @@ function validReferenceImage(value: unknown): value is ReferenceImage {
   return !!image && typeof image.id === "string" && typeof image.name === "string" &&
     typeof image.src === "string" && image.src.startsWith("data:image/") &&
     (image.description === undefined || typeof image.description === "string");
+}
+
+function normalizeConversationMessage(value: unknown): ConversationMessage | null {
+  const message = value as Partial<ConversationMessage> | null;
+  if (!message || typeof message.id !== "string" ||
+      (message.role !== "user" && message.role !== "assistant") ||
+      typeof message.text !== "string" || typeof message.created !== "string" || Number.isNaN(Date.parse(message.created))) return null;
+  return {
+    id: message.id,
+    role: message.role,
+    text: message.text,
+    created: message.created,
+    references: Array.isArray(message.references) ? message.references.filter(validReferenceImage) : [],
+    versionId: typeof message.versionId === "string" ? message.versionId : undefined,
+  };
 }
 
 function validInput(value: unknown): value is Input {
@@ -483,6 +511,9 @@ function normalizeSession(value: unknown, idOverride?: string): Session | null {
     }
   });
   const answers = Array.isArray(raw.answers) ? raw.answers.filter((answer): answer is string => typeof answer === "string") : [];
+  const conversation = Array.isArray(raw.conversation)
+    ? raw.conversation.map(normalizeConversationMessage).filter((message): message is ConversationMessage => !!message)
+    : [];
   const detailsGenerated = typeof raw.detailsGenerated === "boolean"
     ? raw.detailsGenerated
     : raw.panel === "questions" || raw.panel === "brief" || answers.length > 0 || versions.length > 0 ||
@@ -499,6 +530,7 @@ function normalizeSession(value: unknown, idOverride?: string): Session | null {
     panel,
     detailsGenerated,
     answers,
+    conversation,
     question: Number.isInteger(raw.question) && Number(raw.question) >= 0 && Number(raw.question) < questions[input.kind].length ? Number(raw.question) : 0,
     prompt,
     promptSourceDirty,
@@ -711,8 +743,17 @@ export default function App() {
   const [communityPosts, setCommunityPosts] = useState<CommunityPost[]>(readCommunityPosts);
   const [publishOpen, setPublishOpen] = useState(false);
   const [publishTitle, setPublishTitle] = useState("");
+  const [publishProjectId, setPublishProjectId] = useState("");
+  const [publishVersionId, setPublishVersionId] = useState("");
   const [renamingProjectId, setRenamingProjectId] = useState("");
   const [projectTitleDraft, setProjectTitleDraft] = useState("");
+  const [projectActionsOpenId, setProjectActionsOpenId] = useState("");
+  const projectActionsInitialFocus = useRef<"first" | "last">("first");
+  const [projectToDeleteId, setProjectToDeleteId] = useState("");
+  const [activePanelTab, setActivePanelTab] = useState<"direction" | "conversation">("direction");
+  const [conversationDraft, setConversationDraft] = useState("");
+  const [conversationReferences, setConversationReferences] = useState<ReferenceImage[]>([]);
+  const [conversationUploadError, setConversationUploadError] = useState("");
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [narrowLayout, setNarrowLayout] = useState(false);
@@ -724,6 +765,9 @@ export default function App() {
   const [recoveryAvailable] = useState(() => !!localStorage.getItem(projectStorageKey + "-recovery"));
   const workspaceRef = useRef(workspace);
   const activeProject = workspace.projects.find((project) => project.id === workspace.activeProjectId) ?? workspace.projects[0];
+  const projectToDelete = workspace.projects.find((project) => project.id === projectToDeleteId);
+  const publishProject = workspace.projects.find((project) => project.id === publishProjectId);
+  const publishVersion = publishProject?.session.versions.find((version) => version.id === publishVersionId);
   const session = activeProject?.session ?? emptySession();
   const setSession = (update: Session | ((current: Session) => Session)) => {
     setWorkspace((currentWorkspace) => {
@@ -741,8 +785,6 @@ export default function App() {
     });
   };
   const [loading, setLoading] = useState(false);
-  const [activeSection, setActiveSection] = useState<"input" | "questions">("input");
-  const pendingAnchorSection = useRef<"input" | "questions" | null>(null);
   const anchorScrollFallback = useRef<number | null>(null);
   const [creationConfirmation, setCreationConfirmation] = useState<{ stage: "initial" | "final"; alternate: boolean } | null>(null);
   const panelContentRef = useRef<HTMLFieldSetElement>(null);
@@ -766,16 +808,25 @@ export default function App() {
   const themeMenuRef = useRef<HTMLDivElement>(null);
   const projectNavigationRef = useRef<HTMLElement>(null);
   const renameFocusProjectId = useRef("");
+  const projectDeleteDialogRef = useRef<HTMLDialogElement>(null);
+  const projectDeleteTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const conversationUploadInput = useRef<HTMLInputElement>(null);
+  const conversationHistoryRef = useRef<HTMLDivElement>(null);
   const [downloadFormat, setDownloadFormat] = useState<"png" | "jpg" | "svg">("png");
   const [loadingMessage, setLoadingMessage] = useState("");
   const baseTitle = useRef(document.title);
   const pendingCompletion = useRef("");
+  const pendingConversationMessageId = useRef("");
   const generation = useRef(0);
   const uploadGeneration = useRef(0);
   const uploadInput = useRef<HTMLInputElement>(null);
   const styleUploadInput = useRef<HTMLInputElement>(null);
   const versionList = useRef<HTMLDivElement>(null);
   const selected = session.versions.find((v) => v.id === session.selected);
+  const conversationSourceKind = selected?.input.kind ?? session.input.kind;
+  const conversationSource = selected && !isGif(selected)
+    ? selected
+    : [...session.versions].reverse().find((version) => !isGif(version) && version.input.kind === conversationSourceKind);
   const sortedProjects = [...workspace.projects].sort((a, b) => b.updated.localeCompare(a.updated));
   const currentKind = kinds.find((k) => k.id === session.input.kind)!;
   const currentKindVersions = session.versions.filter((version) => version.input.kind === session.input.kind && !isGif(version));
@@ -819,12 +870,78 @@ export default function App() {
   useEffect(() => {
     if (renamingProjectId || !renameFocusProjectId.current) return;
     const focusId = renameFocusProjectId.current;
-    const trigger = Array.from(projectNavigationRef.current?.querySelectorAll<HTMLButtonElement>(".sidebar-project-rename") ?? [])
+    const trigger = Array.from(projectNavigationRef.current?.querySelectorAll<HTMLButtonElement>(".sidebar-project-menu-trigger") ?? [])
       .find((button) => button.dataset.projectId === focusId);
     trigger?.focus();
     renameFocusProjectId.current = "";
   }, [renamingProjectId]);
   useEffect(() => { workspaceRef.current = workspace; }, [workspace]);
+  useEffect(() => {
+    if (!projectActionsOpenId) return;
+    const getMenuItems = () => {
+      const actions = Array.from(projectNavigationRef.current?.querySelectorAll<HTMLElement>("[data-project-actions]") ?? [])
+        .find((element) => element.dataset.projectActions === projectActionsOpenId);
+      return Array.from(actions?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
+    };
+    const focusFrame = window.requestAnimationFrame(() => {
+      const items = getMenuItems();
+      const target = projectActionsInitialFocus.current === "last" ? items.at(-1) : items[0];
+      items.forEach((item) => { item.tabIndex = -1; });
+      if (target) { target.tabIndex = 0; target.focus(); }
+    });
+    const onPointerDown = (event: PointerEvent) => {
+      if (!(event.target instanceof Element)) return;
+      const actions = event.target.closest<HTMLElement>("[data-project-actions]");
+      if (actions?.dataset.projectActions !== projectActionsOpenId) setProjectActionsOpenId("");
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        const trigger = Array.from(projectNavigationRef.current?.querySelectorAll<HTMLButtonElement>(".sidebar-project-menu-trigger") ?? [])
+          .find((button) => button.dataset.projectId === projectActionsOpenId);
+        setProjectActionsOpenId("");
+        trigger?.focus();
+        return;
+      }
+      if (event.key === "Tab" && event.target instanceof Node && getMenuItems().includes(event.target as HTMLButtonElement)) {
+        setProjectActionsOpenId("");
+        return;
+      }
+      if (!event.target || !(event.target instanceof Element) || !event.target.closest('[role="menu"]') || !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+      const items = getMenuItems();
+      if (!items.length) return;
+      const focusItem = (item: HTMLButtonElement) => {
+        items.forEach((candidate) => { candidate.tabIndex = -1; });
+        item.tabIndex = 0;
+        item.focus();
+      };
+      event.preventDefault();
+      if (event.key === "Home") { focusItem(items[0]); return; }
+      if (event.key === "End") { const lastItem = items.at(-1); if (lastItem) focusItem(lastItem); return; }
+      const currentIndex = items.indexOf(event.target as HTMLButtonElement);
+      const direction = event.key === "ArrowDown" ? 1 : -1;
+      focusItem(items[(currentIndex + direction + items.length) % items.length]);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      window.cancelAnimationFrame(focusFrame);
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [projectActionsOpenId]);
+  useEffect(() => {
+    const dialog = projectDeleteDialogRef.current;
+    if (!dialog) return;
+    if (projectToDeleteId) {
+      if (!dialog.open) dialog.showModal();
+    } else if (dialog.open) {
+      dialog.close();
+      const trigger = projectDeleteTriggerRef.current;
+      if (trigger?.isConnected) trigger.focus();
+      else sidebarToggleRef.current?.focus();
+    }
+  }, [projectToDeleteId]);
   useEffect(() => {
     const element = appRef.current;
     if (!element) return;
@@ -854,14 +971,21 @@ export default function App() {
     }
   }, [uiTheme]);
   useEffect(() => {
-    pendingAnchorSection.current = null;
     if (anchorScrollFallback.current !== null) window.clearTimeout(anchorScrollFallback.current);
     anchorScrollFallback.current = null;
-    setActiveSection("input");
     setCreationConfirmation(null);
     if (panelContentRef.current) panelContentRef.current.scrollTop = 0;
     if (narrowLayout) panelContentRef.current?.closest<HTMLElement>(".workspace")?.scrollTo({ top: 0 });
+    setActivePanelTab("direction");
+    setConversationDraft("");
+    setConversationReferences([]);
+    setConversationUploadError("");
   }, [session.id]);
+  useEffect(() => {
+    if (activePanelTab !== "conversation") return;
+    const history = conversationHistoryRef.current;
+    if (history) history.scrollTo({ top: history.scrollHeight, behavior: "smooth" });
+  }, [activePanelTab, session.conversation.length, loading]);
   useEffect(() => {
     const dialog = creationConfirmRef.current;
     if (!dialog) return;
@@ -923,7 +1047,6 @@ export default function App() {
   useEffect(
     () => () => {
       generation.current++;
-      pendingAnchorSection.current = null;
       if (anchorScrollFallback.current !== null) window.clearTimeout(anchorScrollFallback.current);
     },
     [],
@@ -984,15 +1107,10 @@ export default function App() {
     setError("");
   }
   function finishAnchorScroll() {
-    const target = pendingAnchorSection.current;
-    if (!target) return;
-    pendingAnchorSection.current = null;
     if (anchorScrollFallback.current !== null) window.clearTimeout(anchorScrollFallback.current);
     anchorScrollFallback.current = null;
-    setActiveSection(target);
   }
   function interruptAnchorScroll() {
-    pendingAnchorSection.current = null;
     if (anchorScrollFallback.current !== null) window.clearTimeout(anchorScrollFallback.current);
     anchorScrollFallback.current = null;
   }
@@ -1000,34 +1118,13 @@ export default function App() {
     const panel = panelContentRef.current;
     const target = section === "input" ? directionSectionRef.current : detailsSectionRef.current;
     interruptAnchorScroll();
-    setActiveSection(section);
     if (!panel || !target) return;
     const scroller = narrowLayout ? panel.closest<HTMLElement>(".workspace") ?? panel : panel;
-    const navigationHeight = narrowLayout ? panel.parentElement?.querySelector<HTMLElement>(".panel-tabs")?.offsetHeight ?? 0 : 0;
     scroller.scrollTo({
-      top: section === "input" && !narrowLayout ? 0 : scroller.scrollTop + target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - navigationHeight - 20,
+      top: section === "input" && !narrowLayout ? 0 : scroller.scrollTop + target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 20,
       behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
     });
-    pendingAnchorSection.current = section;
     anchorScrollFallback.current = window.setTimeout(finishAnchorScroll, 1500);
-  }
-  function updateActiveSection() {
-    if (pendingAnchorSection.current) return;
-    const panel = panelContentRef.current;
-    const direction = directionSectionRef.current;
-    const details = detailsSectionRef.current;
-    if (!panel || !direction || !details) return;
-    const scroller = narrowLayout ? panel.closest<HTMLElement>(".workspace") ?? panel : panel;
-    const viewport = scroller.getBoundingClientRect();
-    const tabs = panel.parentElement?.querySelector<HTMLElement>(".panel-tabs");
-    const visibleTop = narrowLayout && tabs ? Math.max(viewport.top, tabs.getBoundingClientRect().bottom) : viewport.top;
-    const visibleBottom = viewport.bottom;
-    const visibleHeight = (section: HTMLElement) => {
-      const rect = section.getBoundingClientRect();
-      return Math.max(0, Math.min(rect.bottom, visibleBottom) - Math.max(rect.top, visibleTop));
-    };
-    const difference = visibleHeight(details) - visibleHeight(direction);
-    if (Math.abs(difference) > 32) setActiveSection(difference > 0 ? "questions" : "input");
   }
   function validateRequiredFields() {
     if (!brandName(session.input)) {
@@ -1055,11 +1152,34 @@ export default function App() {
     pendingCompletion.current = message;
     document.title = `✓ ${message} · AI Creative Studio`;
   }
+  function finishPendingConversation(text: string) {
+    const pendingId = pendingConversationMessageId.current;
+    if (!pendingId) return;
+    pendingConversationMessageId.current = "";
+    const currentWorkspace = workspaceRef.current;
+    const activeProjectId = currentWorkspace.activeProjectId;
+    const active = currentWorkspace.projects.find((project) => project.id === activeProjectId);
+    if (!active) return;
+    const now = new Date().toISOString();
+    const nextSession = {
+      ...active.session,
+      conversation: active.session.conversation.map((message) => message.id === pendingId ? { ...message, text, versionId: undefined } : message),
+    };
+    const nextWorkspace = {
+      ...currentWorkspace,
+      projects: currentWorkspace.projects.map((project) => project.id === activeProjectId
+        ? { ...project, updated: now, session: nextSession }
+        : project),
+    };
+    workspaceRef.current = nextWorkspace;
+    setWorkspace(nextWorkspace);
+  }
   function cancel() {
     generation.current++;
     setLoading(false);
     pendingCompletion.current = "";
     document.title = baseTitle.current;
+    finishPendingConversation("生成已取消。你可以调整描述后再次尝试。");
     notice("已取消生成，当前作品已保留。");
   }
   async function generate(stage: "initial" | "final", alternate = false) {
@@ -1125,6 +1245,146 @@ export default function App() {
       if (token === generation.current) setLoading(false);
     }
   }
+  function useVersionAsReference(version: Version) {
+    if (isGif(version)) return;
+    const referenceId = `version-reference-${version.id}`;
+    const reference: ReferenceImage = {
+      id: referenceId,
+      name: `作品版本 ${version.number}`,
+      src: svgUrl(composeArtwork(version.svg, version.copy)),
+      description: "作为对话调整参考图",
+    };
+    setConversationReferences((current) => current.some((item) => item.id === referenceId) ? current : [...current, reference]);
+    setActivePanelTab("conversation");
+    notice("已添加到输入框的参考图。");
+  }
+  function openConversationPanel() {
+    if ((!selected || isGif(selected)) && conversationSource) {
+      const source = conversationSource;
+      setPreviewOverrideId(source.id);
+      setSession((current) => {
+        const currentSelection = current.versions.find((version) => version.id === current.selected);
+        if (currentSelection && !isGif(currentSelection)) return current;
+        const currentSource = current.versions.find((version) => version.id === source.id);
+        if (!currentSource) return current;
+        return {
+          ...current,
+          selected: currentSource.id,
+          copy: currentSource.copy ?? [],
+          copyDirty: false,
+          staticConfirmed: !!currentSource.staticConfirmed,
+          motionStage: currentSource.staticConfirmed ? "choose" : "confirm-static",
+          motionSelected: [],
+          previewMotionId: "",
+        };
+      });
+    }
+    setActivePanelTab("conversation");
+  }
+  async function submitConversationAdjustment() {
+    const text = conversationDraft.trim();
+    if (!text || loading) return;
+    const sourceVersion = conversationSource;
+    if (!sourceVersion) {
+      setActivePanelTab("direction");
+      return;
+    }
+
+    const references = [...conversationReferences];
+    const userMessage: ConversationMessage = { id: makeId(), role: "user", text, created: new Date().toISOString(), references };
+    const assistantMessage: ConversationMessage = { id: makeId(), role: "assistant", text: "正在根据你的描述生成调整版本…", created: new Date().toISOString(), references: [] };
+    pendingConversationMessageId.current = assistantMessage.id;
+    setSession((current) => ({ ...current, conversation: [...current.conversation, userMessage, assistantMessage] }));
+    setConversationDraft("");
+    setConversationReferences([]);
+    setConversationUploadError("");
+    setError("");
+
+    const input: Input = {
+      ...sourceVersion.input,
+      description: [sourceVersion.input.description, text].filter(Boolean).join("\n"),
+      referenceImages: [...sourceVersion.input.referenceImages, ...references],
+    };
+    const answers = [...sourceVersion.answers];
+    const prompt = makePrompt(input, answers);
+    let refinementDepth = 0;
+    let ancestor = sourceVersion;
+    const visitedVersions = new Set<string>([sourceVersion.id]);
+    while (ancestor.sourceVersionId && !visitedVersions.has(ancestor.sourceVersionId)) {
+      visitedVersions.add(ancestor.sourceVersionId);
+      const parent = session.versions.find((version) => version.id === ancestor.sourceVersionId);
+      if (!parent) break;
+      refinementDepth += 1;
+      ancestor = parent;
+    }
+    const alternate = refinementDepth % 2 === 0;
+    const token = ++generation.current;
+    const projectId = workspaceRef.current.activeProjectId;
+    setLoadingMessage(selectLoadingMessage("static", input));
+    pendingCompletion.current = "";
+    document.title = "正在生成调整版本 · AI Creative Studio";
+    setLoading(true);
+
+    try {
+      await new Promise((resolve) => window.setTimeout(resolve, 2200));
+      if (token !== generation.current || workspaceRef.current.activeProjectId !== projectId) return;
+      const output = await artwork(input, "final", alternate, answers, prompt);
+      if (token !== generation.current || workspaceRef.current.activeProjectId !== projectId) return;
+      const versionId = makeId();
+      const created = new Date().toISOString();
+      setSession((current) => {
+        const version: Version = {
+          id: versionId,
+          number: Math.max(0, ...current.versions.map((item) => item.number)) + 1,
+          stage: "final",
+          svg: output.svg,
+          input,
+          prompt,
+          answers,
+          copy: output.copy,
+          created,
+          staticConfirmed: false,
+          format: "static",
+          sourceVersionId: sourceVersion.id,
+        };
+        return {
+          ...current,
+          versions: [...current.versions, version],
+          selected: version.id,
+          copy: output.copy,
+          prompt,
+          promptSourceDirty: false,
+          briefDirty: false,
+          copyDirty: false,
+          staticConfirmed: false,
+          motionStage: "confirm-static",
+          motionSelected: [],
+          previewMotionId: "",
+          conversation: current.conversation.map((message) => message.id === assistantMessage.id
+            ? { ...message, text: "已生成一个新版本。你可以继续描述想调整的地方，或将图片用作参考图。", versionId: version.id }
+            : message),
+        };
+      });
+      pendingConversationMessageId.current = "";
+      setLeftTool(null);
+      setToolError("");
+      complete("新版本已生成，可以继续描述修改。");
+    } catch (cause) {
+      if (token === generation.current) {
+        pendingConversationMessageId.current = "";
+        setSession((current) => ({
+          ...current,
+          conversation: current.conversation.map((message) => message.id === assistantMessage.id
+            ? { ...message, text: "这次没有生成成功。请修改描述后重试，之前的作品仍然保留。" }
+            : message),
+        }));
+        setError(cause instanceof Error ? cause.message : "生成调整版失败，请重试。");
+        document.title = baseTitle.current;
+      }
+    } finally {
+      if (token === generation.current) setLoading(false);
+    }
+  }
   function updateAnswerAt(index: number, value: string) {
     setSession((current) => {
       const answers = Array.from(
@@ -1135,11 +1395,11 @@ export default function App() {
     });
     setError("");
   }
-  async function upload(fileInput: File | FileList | undefined, target: "artwork" | "style" = "artwork") {
+  async function upload(fileInput: File | FileList | File[] | undefined, target: "artwork" | "style" | "conversation" = "artwork") {
     const files = Array.from(fileInput instanceof File ? [fileInput] : fileInput ?? []);
     const selectedFiles = target === "style" ? files.slice(0, 1) : files;
     if (!selectedFiles.length) return;
-    const setMessage = target === "style" ? setStyleUploadError : setUploadError;
+    const setMessage = target === "style" ? setStyleUploadError : target === "conversation" ? setConversationUploadError : setUploadError;
     const supported = selectedFiles.filter((file) => ["image/png", "image/jpeg", "image/webp"].includes(file.type));
     const tooLarge = supported.filter((file) => file.size > 4 * 1024 * 1024);
     const validFiles = supported.filter((file) => file.size <= 4 * 1024 * 1024);
@@ -1184,6 +1444,10 @@ export default function App() {
     setMessage([...initialErrors, ...processingErrors].join(" "));
     if (!uploaded.length) return;
 
+    if (target === "conversation") {
+      setConversationReferences((current) => [...current, ...uploaded]);
+      return;
+    }
     if (target === "style") {
       const image = uploaded[0];
       setSession((current) => {
@@ -1342,22 +1606,40 @@ export default function App() {
     if (!selected) return;
     publishTriggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const title = selected.copy.find((field) => field.role === "headline" && field.value.trim())?.value.trim();
+    setPublishProjectId(workspaceRef.current.activeProjectId);
+    setPublishVersionId(selected.id);
     setPublishTitle(title || `${brandName(selected.input)} · ${kinds.find((item) => item.id === selected.input.kind)?.label ?? "作品"}`);
     setPublishOpen(true);
   }
 
+  function openPublishDialogForProject(projectId: string, trigger: HTMLElement | null) {
+    const project = workspaceRef.current.projects.find((item) => item.id === projectId);
+    const version = project?.session.versions.find((item) => item.id === project.session.selected) ?? project?.session.versions.at(-1);
+    if (!project || !version) {
+      notice("这个项目还没有作品，请先生成一张图片。");
+      return;
+    }
+    publishTriggerRef.current = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    const title = version.copy.find((field) => field.role === "headline" && field.value.trim())?.value.trim();
+    setPublishProjectId(project.id);
+    setPublishVersionId(version.id);
+    setPublishTitle(title || `${brandName(version.input)} · ${kinds.find((item) => item.id === version.input.kind)?.label ?? "作品"}`);
+    setPublishOpen(true);
+  }
+
   function publishToCommunity() {
-    if (!selected) return;
+    if (!publishVersion) return;
+    const version = publishVersion;
     const input: Input = {
-      ...selected.input,
+      ...version.input,
       referenceImages: [],
       styleReference: "",
       styleReferenceName: "",
     };
-    const answers = [...(selected.answers ?? [])];
+    const answers = [...(version.answers ?? [])];
     const kind = kinds.find((item) => item.id === input.kind)!;
     const detailSummary = answers.filter((answer) => answer.trim()).join(" · ");
-    const safeSvg = stripArtworkMetadata(selected.svg);
+    const safeSvg = stripArtworkMetadata(version.svg);
     const item: CommunityPost = {
       id: makeId(),
       title: publishTitle.trim() || `${brandName(input)} · ${kind.label}`,
@@ -1366,7 +1648,7 @@ export default function App() {
       kind: kind.label,
       ratio: kind.ratio,
       style: input.style === "自定义风格" ? input.styleName || "自定义风格" : input.style,
-      thumbnail: isGif(selected) ? selected.gif! : svgUrl(composeArtwork(safeSvg, selected.copy ?? [])),
+      thumbnail: isGif(version) ? version.gif! : svgUrl(composeArtwork(safeSvg, version.copy ?? [])),
       likes: 0,
       liked: false,
       description: input.description,
@@ -1375,16 +1657,18 @@ export default function App() {
       input,
       answers,
       svg: safeSvg,
-      copy: selected.copy ?? [],
-      format: selected.format,
-      gif: selected.gif,
-      stage: selected.stage,
-      motionTitle: selected.motionTitle,
-      staticConfirmed: selected.staticConfirmed,
+      copy: version.copy ?? [],
+      format: version.format,
+      gif: version.gif,
+      stage: version.stage,
+      motionTitle: version.motionTitle,
+      staticConfirmed: version.staticConfirmed,
     };
     setCommunityPosts((current) => [item, ...current]);
     setPublishOpen(false);
     setPublishTitle("");
+    setPublishProjectId("");
+    setPublishVersionId("");
     setLeftTool(null);
     setCommunityView(true);
     notice("作品已发布到社区。");
@@ -1497,6 +1781,7 @@ export default function App() {
   }
 
   function beginProjectRename(project: SavedProject) {
+    setProjectActionsOpenId("");
     renameFocusProjectId.current = project.id;
     setProjectTitleDraft(project.title);
     setRenamingProjectId(project.id);
@@ -1527,6 +1812,61 @@ export default function App() {
     notice("项目标题已更新。");
   }
 
+  function requestProjectDelete(project: SavedProject) {
+    projectDeleteTriggerRef.current = Array.from(projectNavigationRef.current?.querySelectorAll<HTMLButtonElement>(".sidebar-project-menu-trigger") ?? [])
+      .find((button) => button.dataset.projectId === project.id) ?? null;
+    setProjectActionsOpenId("");
+    setProjectToDeleteId(project.id);
+  }
+
+  function confirmProjectDelete() {
+    if (!projectToDeleteId) return;
+    const deletingActiveProject = workspaceRef.current.activeProjectId === projectToDeleteId;
+    if (deletingActiveProject) finishPendingConversation("项目已切换，已停止这次生成。");
+    const currentWorkspace = workspaceRef.current;
+    const remainingProjects = currentWorkspace.projects.filter((project) => project.id !== projectToDeleteId);
+    let nextProjects = remainingProjects;
+    let nextActiveProjectId = currentWorkspace.activeProjectId;
+
+    if (deletingActiveProject) {
+      generation.current++;
+      uploadGeneration.current++;
+      pendingCompletion.current = "";
+      document.title = baseTitle.current;
+      setLoading(false);
+      setCreationConfirmation(null);
+      setZoom(false);
+      setPreviewOverrideId("");
+      setLeftTool(null);
+      setToolError("");
+      setError("");
+      setUploadError("");
+      setStyleUploadError("");
+
+      if (remainingProjects.length) {
+        nextActiveProjectId = [...remainingProjects].sort((a, b) => b.updated.localeCompare(a.updated))[0].id;
+      } else {
+        const now = new Date().toISOString();
+        const fallbackSession = emptySession();
+        const fallbackProject: SavedProject = {
+          id: fallbackSession.id,
+          title: projectTitle(fallbackSession),
+          created: now,
+          updated: now,
+          session: fallbackSession,
+        };
+        nextProjects = [fallbackProject];
+        nextActiveProjectId = fallbackProject.id;
+      }
+    }
+
+    const nextWorkspace = { ...currentWorkspace, activeProjectId: nextActiveProjectId, projects: nextProjects };
+    workspaceRef.current = nextWorkspace;
+    setWorkspace(nextWorkspace);
+    setProjectToDeleteId("");
+    notice("项目已删除。");
+  }
+
   function triggerDownload(blob: Blob, name: string, _type?: string) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -1549,8 +1889,10 @@ export default function App() {
   }
 
   function newProject() {
+    setProjectActionsOpenId("");
     setCommunityView(false);
     cancelProjectRename(false);
+    finishPendingConversation("已停止在此项目中的生成。");
     generation.current++;
     uploadGeneration.current++;
     setPreviewOverrideId("");
@@ -1575,9 +1917,11 @@ export default function App() {
     notice("已新建项目。");
   }
   function openProject(projectId: string) {
+    setProjectActionsOpenId("");
     setCommunityView(false);
     cancelProjectRename(false);
     if (projectId === workspaceRef.current.activeProjectId) return;
+    finishPendingConversation("已停止在此项目中的生成。");
     generation.current++;
     uploadGeneration.current++;
     setPreviewOverrideId("");
@@ -1651,7 +1995,7 @@ export default function App() {
                     <button type="button" className="sidebar-rename-action" aria-label="取消重命名" title="取消" onClick={() => cancelProjectRename()}><X size={14} aria-hidden="true" /></button>
                   </form>
                 ) : (
-                  <>
+                  <div className="sidebar-project-row-main">
                     <button
                       type="button"
                       className="sidebar-project-open"
@@ -1668,17 +2012,43 @@ export default function App() {
                         <small>{updated}</small>
                       </span>
                     </button>
-                    <button
-                      type="button"
-                      className="sidebar-project-rename"
-                      data-project-id={project.id}
-                      aria-label={`重命名项目：${project.title}`}
-                      title="重命名项目"
-                      onClick={() => beginProjectRename(project)}
-                    >
-                      <Pencil size={13} aria-hidden="true" />
-                    </button>
-                  </>
+                    <div className="sidebar-project-actions" data-project-actions={project.id}>
+                      <button
+                        type="button"
+                        className="sidebar-project-menu-trigger"
+                        data-project-id={project.id}
+                        aria-label={`更多项目操作：${project.title}`}
+                        aria-haspopup="menu"
+                        aria-expanded={projectActionsOpenId === project.id}
+                        aria-controls={`project-actions-${project.id}`}
+                        title="项目操作"
+                        onClick={() => {
+                          projectActionsInitialFocus.current = "first";
+                          setProjectActionsOpenId((openId) => openId === project.id ? "" : project.id);
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+                          event.preventDefault();
+                          projectActionsInitialFocus.current = event.key === "ArrowUp" ? "last" : "first";
+                          setProjectActionsOpenId(project.id);
+                        }}
+                      >
+                        <MoreHorizontal size={16} aria-hidden="true" />
+                      </button>
+                      {projectActionsOpenId === project.id && (
+                        <div id={`project-actions-${project.id}`} className="sidebar-project-actions-menu" role="menu" aria-label={`项目操作：${project.title}`}>
+                          <button type="button" role="menuitem" tabIndex={-1} onClick={() => beginProjectRename(project)}>
+                            <Pencil size={14} aria-hidden="true" />
+                            <span>编辑名称</span>
+                          </button>
+                          <button type="button" role="menuitem" tabIndex={-1} className="is-danger" onClick={() => requestProjectDelete(project)}>
+                            <Trash2 size={14} aria-hidden="true" />
+                            <span>删除项目</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 )}
               </div>
             );
@@ -1753,7 +2123,6 @@ export default function App() {
       </aside>
       <main
         className={`workspace ${communityView ? "workspace-community" : ""}`}
-        onScroll={narrowLayout && !communityView ? updateActiveSection : undefined}
         onScrollEnd={narrowLayout && !communityView ? finishAnchorScroll : undefined}
         onPointerDown={narrowLayout && !communityView ? interruptAnchorScroll : undefined}
         onWheel={narrowLayout && !communityView ? interruptAnchorScroll : undefined}
@@ -1762,9 +2131,22 @@ export default function App() {
         {communityView ? (
           <CommunityView
             items={communityPosts}
+            projects={sortedProjects.map((project) => {
+              const publishVersion = project.session.versions.find((version) => version.id === project.session.selected)
+                ?? project.session.versions.at(-1);
+              const publishKind = publishVersion?.input.kind ?? project.session.input.kind;
+              return {
+                id: project.id,
+                title: project.title,
+                updated: project.updated,
+                kindLabel: kinds.find((kind) => kind.id === publishKind)?.label ?? "创作",
+                versionCount: project.session.versions.length,
+              };
+            })}
             onLike={likeCommunityPost}
             onCopy={(item) => { const post = communityPosts.find((entry) => entry.id === item.id); if (post) void copyCommunityPostToProject(post); }}
             onDownload={(item) => { const post = communityPosts.find((entry) => entry.id === item.id); if (post) void downloadCommunityPost(post); }}
+            onPublishProject={openPublishDialogForProject}
           />
         ) : (
           <>
@@ -1800,13 +2182,23 @@ export default function App() {
               />
             ) : session.versions.length === 0 && !loading ? (
               <div className="artboard-onboarding">
-                <h2>开始创作</h2>
+                <h2>开始创作吧 <span aria-hidden="true">🪄</span></h2>
                 <ol>
-                  <li>选择品牌与作品类型</li>
-                  <li>补充创作方向、参考图或 AI 灵感（选填）</li>
-                  <li>确认创作内容，立即生成</li>
+                  <li>选择或简单描述你的创作方向</li>
+                  <li>AI 帮你补充灵感，一起完善想法</li>
+                  <li>用自然语言，随时微调作品</li>
                 </ol>
-                <p>生成后，可发布到社区、制作动效或下载。</p>
+                <div className="artboard-onboarding-community">
+                  <span>✨ 前往社区，寻找灵感或发布你的创作～</span>
+                  <button
+                    type="button"
+                    aria-label="进入社区"
+                    title="进入社区"
+                    onClick={() => { setCommunityView(true); cancelProjectRename(false); setLeftTool(null); setThemeMenuOpen(false); }}
+                  >
+                    <ArrowRight size={17} aria-hidden="true" />
+                  </button>
+                </div>
               </div>
             ) : (
               <div className="artboard-placeholder" role="img" aria-label="作品尚未生成">
@@ -1986,20 +2378,22 @@ export default function App() {
           </div>
         </section>
         <aside className="side-panel">
-          <nav className="panel-tabs" aria-label="创作流程">
-            <button type="button" disabled={loading} className={activeSection === "input" ? "active" : ""} aria-current={activeSection === "input" ? "step" : undefined} aria-controls="creation-direction" onClick={() => scrollToSection("input")}>创作方向</button>
-            <button type="button" disabled={loading} className={activeSection === "questions" ? "active" : ""} aria-current={activeSection === "questions" ? "step" : undefined} aria-controls="creation-details" onClick={() => scrollToSection("questions")}>完善细节</button>
+          <nav className="panel-tabs" aria-label="创作方式">
+            <button type="button" className={activePanelTab === "direction" ? "active" : ""} aria-current={activePanelTab === "direction" ? "page" : undefined} onClick={() => setActivePanelTab("direction")}>创作方向</button>
+            <button type="button" className={activePanelTab === "conversation" ? "active" : ""} aria-current={activePanelTab === "conversation" ? "page" : undefined} onClick={openConversationPanel}>对话调整</button>
           </nav>
+          {activePanelTab === "direction" ? (
+            <>
           <fieldset
             className="panel-content"
             ref={panelContentRef}
-            onScroll={updateActiveSection}
             onScrollEnd={!narrowLayout ? finishAnchorScroll : undefined}
             onPointerDown={!narrowLayout ? interruptAnchorScroll : undefined}
             onWheel={!narrowLayout ? interruptAnchorScroll : undefined}
             onTouchStart={!narrowLayout ? interruptAnchorScroll : undefined}
             disabled={loading}
           >
+            <header className="creation-panel-heading"><h2>创作方向</h2></header>
             <section className="creation-section direction-section" ref={directionSectionRef} id="creation-direction">
               <div className="direction-core-fields">
                 <div className="direction-core-field">
@@ -2249,6 +2643,101 @@ export default function App() {
             {error && <div role="alert" className="error-box"><span>{error}</span></div>}
             <button className="button primary full" disabled={loading} onClick={() => openCreationConfirmation()}><Sparkles size={16} aria-hidden="true" />立即生成</button>
           </div>
+            </>
+          ) : (
+            <section className="conversation-panel" aria-label="对话调整">
+              {!conversationSource ? (
+                <div className="conversation-empty">
+                  <span className="conversation-empty-icon"><Sparkles size={18} aria-hidden="true" /></span>
+                  <h2>{session.versions.length ? "先生成当前类型的作品" : "先生成第一张作品"}</h2>
+                  <p>{session.versions.length ? "当前项目还没有这种作品。完成创作方向并生成后，就可以在这里继续调整。" : "完成创作方向并生成后，你可以在这里用文字继续调整，也可以添加参考图。"}</p>
+                  <button type="button" className="button secondary" onClick={() => setActivePanelTab("direction")}>去创作方向</button>
+                </div>
+              ) : (
+                <>
+                  <div className="conversation-history" ref={conversationHistoryRef} aria-live="polite">
+                    {session.conversation.length === 0 && conversationSource && (
+                      <div className="conversation-welcome">
+                        <p>作品已生成。告诉我你想怎么调整，或将当前图加入参考图。</p>
+                        <article className="conversation-output-card">
+                          <img src={versionPreview(conversationSource)} alt={`当前作品版本 ${conversationSource.number}`} />
+                          <div className="conversation-output-meta">
+                            <span>参考版本 · {conversationSource.number}</span>
+                            <button type="button" onClick={() => useVersionAsReference(conversationSource)}><ImagePlus size={13} aria-hidden="true" />用作参考图</button>
+                          </div>
+                        </article>
+                      </div>
+                    )}
+                    {session.conversation.map((message) => {
+                      const messageVersion = message.versionId ? session.versions.find((version) => version.id === message.versionId) : undefined;
+                      return (
+                        <article className={`conversation-message ${message.role === "user" ? "is-user" : "is-assistant"}`} key={message.id}>
+                          {message.role === "assistant" && <span className="conversation-avatar" aria-hidden="true"><Sparkles size={13} /></span>}
+                          <div className="conversation-message-body">
+                            <p>{message.text}</p>
+                            {message.references.length > 0 && <div className="conversation-message-references">
+                              {message.references.map((reference) => <span key={reference.id}><img src={reference.src} alt="" />参考图</span>)}
+                            </div>}
+                            {messageVersion && <article className="conversation-output-card">
+                              <img src={versionPreview(messageVersion)} alt={`调整后的作品版本 ${messageVersion.number}`} />
+                              <div className="conversation-output-meta">
+                                <span>新版本 · {messageVersion.number}</span>
+                                {!isGif(messageVersion) && <button type="button" onClick={() => useVersionAsReference(messageVersion)}><ImagePlus size={13} aria-hidden="true" />用作参考图</button>}
+                              </div>
+                            </article>}
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                  <div className="conversation-composer" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); void upload(event.dataTransfer.files, "conversation"); }}>
+                    {conversationReferences.length > 0 && <div className="conversation-reference-list" aria-label="已添加的参考图">
+                      {conversationReferences.map((reference) => <div className="conversation-reference-chip" key={reference.id}>
+                        <img src={reference.src} alt="" />
+                        <span title={reference.name}>参考图</span>
+                        <button type="button" aria-label={`移除参考图 ${reference.name}`} onClick={() => setConversationReferences((current) => current.filter((item) => item.id !== reference.id))}><X size={12} aria-hidden="true" /></button>
+                      </div>)}
+                    </div>}
+                    <input
+                      ref={conversationUploadInput}
+                      className="visually-hidden"
+                      type="file"
+                      aria-label="添加参考图"
+                      accept="image/png,image/jpeg,image/webp"
+                      multiple
+                      onChange={(event) => { void upload(event.currentTarget.files || undefined, "conversation"); event.currentTarget.value = ""; }}
+                    />
+                    <div className="conversation-composer-box">
+                      <button type="button" className="conversation-attach-button" aria-label="添加参考图" title="添加参考图" onClick={() => conversationUploadInput.current?.click()}><Plus size={17} aria-hidden="true" /></button>
+                      <textarea
+                        aria-label="描述要调整的内容"
+                        value={conversationDraft}
+                        maxLength={500}
+                        rows={3}
+                        placeholder="描述你想调整的地方，例如：保留文字和构图，把背景调成更浅的粉紫色"
+                        onChange={(event) => setConversationDraft(event.target.value)}
+                        onPaste={(event) => {
+                          const files = Array.from(event.clipboardData.files);
+                          if (files.length) { event.preventDefault(); void upload(files, "conversation"); }
+                        }}
+                        onKeyDown={(event) => {
+                          const nativeEvent = event.nativeEvent;
+                          if (event.key === "Enter" && !event.shiftKey && !nativeEvent.isComposing && nativeEvent.keyCode !== 229) {
+                            event.preventDefault();
+                            void submitConversationAdjustment();
+                          }
+                        }}
+                      />
+                      <button type="button" className="conversation-submit-button" aria-label="生成新版本" title="生成新版本" disabled={loading || !conversationDraft.trim()} onClick={() => void submitConversationAdjustment()}><Sparkles size={16} aria-hidden="true" /></button>
+                    </div>
+                    {conversationUploadError && <p className="field-error">{conversationUploadError}</p>}
+                    {error && <p className="field-error" role="alert">{error}</p>}
+                    <div className="conversation-composer-hint"><span>Enter 生成 · Shift + Enter 换行</span><span>{conversationDraft.length}/500</span></div>
+                  </div>
+                </>
+              )}
+            </section>
+          )}
         </aside>
           </>
         )}
@@ -2287,16 +2776,42 @@ export default function App() {
         <p className="community-publish-note">发布后，大家可以查看作品、创作方向和细节偏好，并复制到自己的 Canvas。参考图片不会公开。</p>
         <label className="community-publish-field" htmlFor="community-publish-name">作品名称</label>
         <input id="community-publish-name" className="community-publish-input" maxLength={80} value={publishTitle} onChange={(event) => setPublishTitle(event.target.value)} />
-        {selected && <dl className="community-publish-summary">
-          <div><dt>品牌</dt><dd>{brandName(selected.input)}</dd></div>
-          <div><dt>类型</dt><dd>{kinds.find((item) => item.id === selected.input.kind)?.label} · {selectedKind.ratio}</dd></div>
-          <div><dt>视觉风格</dt><dd>{selected.input.style === "自定义风格" ? selected.input.styleName || "自定义风格" : selected.input.style}</dd></div>
-          <div><dt>创作方向</dt><dd>{selected.input.description}</dd></div>
-          {selected.answers.map((answer, index) => answer.trim() ? <div key={index}><dt>{detailLabels[selected.input.kind][index]}</dt><dd>{answer}</dd></div> : null)}
+        {publishVersion && <dl className="community-publish-summary">
+          <div><dt>项目</dt><dd>{publishProject?.title}</dd></div>
+          <div className="community-publish-version-row">
+            <dt>作品版本</dt>
+            <dd>
+              <img src={versionPreview(publishVersion)} alt="" width="76" height="54" />
+              <span>版本 {publishVersion.number} · {isGif(publishVersion) ? "GIF 动效" : "静态图"}</span>
+            </dd>
+          </div>
+          <div><dt>品牌</dt><dd>{brandName(publishVersion.input)}</dd></div>
+          <div><dt>类型</dt><dd>{kinds.find((item) => item.id === publishVersion.input.kind)?.label} · {kinds.find((item) => item.id === publishVersion.input.kind)?.ratio}</dd></div>
+          <div><dt>视觉风格</dt><dd>{publishVersion.input.style === "自定义风格" ? publishVersion.input.styleName || "自定义风格" : publishVersion.input.style}</dd></div>
+          <div><dt>创作方向</dt><dd>{publishVersion.input.description}</dd></div>
+          {publishVersion.answers.map((answer, index) => answer.trim() ? <div key={index}><dt>{detailLabels[publishVersion.input.kind][index]}</dt><dd>{answer}</dd></div> : null)}
         </dl>}
         <div className="community-publish-actions">
           <button type="button" className="button secondary" onClick={() => setPublishOpen(false)}>取消</button>
-          <button type="button" className="button primary" disabled={!publishTitle.trim()} onClick={publishToCommunity}><Share2 size={15} aria-hidden="true" />发布作品</button>
+          <button type="button" className="button primary" disabled={!publishTitle.trim() || !publishVersion} onClick={publishToCommunity}><Share2 size={15} aria-hidden="true" />发布作品</button>
+        </div>
+      </dialog>
+
+      <dialog
+        className="delete-project-dialog"
+        ref={projectDeleteDialogRef}
+        aria-labelledby="delete-project-title"
+        onCancel={(event) => { event.preventDefault(); setProjectToDeleteId(""); }}
+        onClose={() => setProjectToDeleteId("")}
+      >
+        <div className="delete-project-header">
+          <strong id="delete-project-title">删除项目？</strong>
+          <button type="button" className="icon-button" aria-label="取消删除" onClick={() => setProjectToDeleteId("")}><X size={18} aria-hidden="true" /></button>
+        </div>
+        <p className="delete-project-copy">“{projectToDelete?.title ?? "此项目"}”及其中的创作记录和作品版本会从此浏览器移除，此操作无法撤销。已发布到社区的作品不会一起删除。</p>
+        <div className="delete-project-actions">
+          <button type="button" className="button secondary" autoFocus onClick={() => setProjectToDeleteId("")}>取消</button>
+          <button type="button" className="button danger" onClick={confirmProjectDelete}>删除项目</button>
         </div>
       </dialog>
 
