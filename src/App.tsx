@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   Check,
   ChevronDown,
   Download,
   ArrowRight,
+  ArrowUp,
+  FileText,
   MoreHorizontal,
   Film,
   FolderOpen,
@@ -31,12 +33,15 @@ type LeftTool = "export" | "motion" | null;
 type UiTheme = "classic" | "colorwash";
 type MotionVariant = { id: string; versionId: string; idea: string; title: string; blob: string; created: string };
 type ReferenceImage = { id: string; name: string; src: string; description: string };
+type ConversationAttachment =
+  | { id: string; kind: "image"; name: string; src: string; description: string }
+  | { id: string; kind: "file"; name: string; mimeType: string; size: number };
 type ConversationMessage = {
   id: string;
   role: "user" | "assistant";
   text: string;
   created: string;
-  references: ReferenceImage[];
+  references: ConversationAttachment[];
   versionId?: string;
 };
 type Input = {
@@ -77,6 +82,10 @@ type Session = {
   selected: string;
   panel: Panel;
   detailsGenerated: boolean;
+  kindChosen: boolean;
+  inspirationReady: boolean;
+  inspirationAnalysisRequested: boolean;
+  inspirationReadyKinds?: Kind[];
   answers: string[];
   conversation: ConversationMessage[];
   question: number;
@@ -173,10 +182,10 @@ function artworkKind(kind: Kind, svg: string) {
   };
 }
 const initialInput: Input = {
-  brand: "VF集团",
+  brand: "",
   customBrand: "",
   kind: "greeting",
-  style: "自然写意",
+  style: "",
   description: "",
   referenceImages: [],
   styleName: "",
@@ -306,6 +315,9 @@ const emptySession = (id = makeId()): Session => ({
   selected: "",
   panel: "input",
   detailsGenerated: false,
+  kindChosen: false,
+  inspirationReady: false,
+  inspirationAnalysisRequested: false,
   answers: [],
   conversation: [],
   question: 0,
@@ -390,7 +402,15 @@ function normalizeConversationMessage(value: unknown): ConversationMessage | nul
     role: message.role,
     text: message.text,
     created: message.created,
-    references: Array.isArray(message.references) ? message.references.filter(validReferenceImage) : [],
+    references: Array.isArray(message.references) ? message.references.flatMap((value): ConversationAttachment[] => {
+      const attachment = value as Partial<ConversationAttachment> | null;
+      if (attachment?.kind === "file" && typeof attachment.id === "string" && typeof attachment.name === "string" &&
+          typeof attachment.mimeType === "string" && Number.isFinite(attachment.size)) {
+        return [{ id: attachment.id, kind: "file", name: attachment.name, mimeType: attachment.mimeType, size: Number(attachment.size) }];
+      }
+      if (validReferenceImage(value)) return [{ ...value, kind: "image" }];
+      return [];
+    }) : [],
     versionId: typeof message.versionId === "string" ? message.versionId : undefined,
   };
 }
@@ -518,6 +538,13 @@ function normalizeSession(value: unknown, idOverride?: string): Session | null {
     ? raw.detailsGenerated
     : raw.panel === "questions" || raw.panel === "brief" || answers.length > 0 || versions.length > 0 ||
       (typeof raw.prompt === "string" && raw.prompt.length > 0);
+  const legacyReadyKinds = Array.isArray(raw.inspirationReadyKinds)
+    ? raw.inspirationReadyKinds.filter((kind): kind is Kind => kinds.some((item) => item.id === kind))
+    : null;
+  const inspirationReady = typeof raw.inspirationReady === "boolean"
+    ? raw.inspirationReady
+    : legacyReadyKinds ? legacyReadyKinds.length > 0 : versions.some((version) => !isGif(version));
+  const kindChosen = typeof raw.kindChosen === "boolean" ? raw.kindChosen : true;
   const prompt = typeof raw.prompt === "string" && raw.prompt
     ? raw.prompt
     : versions.length ? makePrompt(input, answers) : "";
@@ -529,6 +556,9 @@ function normalizeSession(value: unknown, idOverride?: string): Session | null {
     selected,
     panel,
     detailsGenerated,
+    kindChosen,
+    inspirationReady,
+    inspirationAnalysisRequested: false,
     answers,
     conversation,
     question: Number.isInteger(raw.question) && Number(raw.question) >= 0 && Number(raw.question) < questions[input.kind].length ? Number(raw.question) : 0,
@@ -556,7 +586,7 @@ function readSession(): Session {
 }
 
 function projectTitle(session: Session) {
-  const type = kinds.find((kind) => kind.id === session.input.kind)?.label ?? "创作";
+  const type = session.kindChosen ? kinds.find((kind) => kind.id === session.input.kind)?.label ?? "创作" : "创作";
   return `${brandName(session.input).trim() || "未命名品牌"} · ${type}`;
 }
 
@@ -605,9 +635,11 @@ function brandName(input: Input) {
   return input.brand === "自定义品牌" ? input.customBrand.trim() : input.brand;
 }
 function makePrompt(input: Input, answers: string[]) {
-  const styleLine = input.style === "自定义风格"
-    ? `自定义风格：${input.styleName || "未命名"}。${input.styleDescription.trim()}`
-    : `视觉风格：${input.style}。`;
+  const styleLine = !input.style
+    ? "视觉风格：不额外限定。"
+    : input.style === "自定义风格"
+      ? `自定义风格：${input.styleName || "未命名"}。${input.styleDescription.trim()}`
+      : `视觉风格：${input.style}。`;
   const referenceNote = input.referenceImages.length
     ? `\n参考图片：${input.referenceImages.map((image, index) => `参考图${index + 1}${image.description.trim() ? `（${image.description.trim()}）` : ""}`).join("；")}；借鉴其构图和色彩。`
     : "";
@@ -721,6 +753,16 @@ function isGif(version: Version | undefined) {
 function versionPreview(version: Version) {
   return isGif(version) ? version.gif! : svgUrl(composeArtwork(version.svg, version.copy));
 }
+function conversationReferenceLabel(references: ConversationAttachment[], index: number) {
+  const kind = references[index].kind;
+  const ordinal = references.slice(0, index + 1).filter((reference) => reference.kind === kind).length;
+  return `${kind === "image" ? "图" : "文件"}${ordinal}`;
+}
+function nextConversationImageLabel(references: ConversationAttachment[], id: string) {
+  const existingIndex = references.findIndex((reference) => reference.id === id);
+  if (existingIndex >= 0) return conversationReferenceLabel(references, existingIndex);
+  return `图${references.filter((reference) => reference.kind === "image").length + 1}`;
+}
 function useMotionPresence(open: boolean, duration = 180) {
   const [mounted, setMounted] = useState(open);
   useEffect(() => {
@@ -742,6 +784,7 @@ export default function App() {
   const [communityView, setCommunityView] = useState(false);
   const [communityPosts, setCommunityPosts] = useState<CommunityPost[]>(readCommunityPosts);
   const [publishOpen, setPublishOpen] = useState(false);
+  const [publishSource, setPublishSource] = useState<"canvas" | "community">("canvas");
   const [publishTitle, setPublishTitle] = useState("");
   const [publishProjectId, setPublishProjectId] = useState("");
   const [publishVersionId, setPublishVersionId] = useState("");
@@ -752,7 +795,7 @@ export default function App() {
   const [projectToDeleteId, setProjectToDeleteId] = useState("");
   const [activePanelTab, setActivePanelTab] = useState<"direction" | "conversation">("direction");
   const [conversationDraft, setConversationDraft] = useState("");
-  const [conversationReferences, setConversationReferences] = useState<ReferenceImage[]>([]);
+  const [conversationReferences, setConversationReferences] = useState<ConversationAttachment[]>([]);
   const [conversationUploadError, setConversationUploadError] = useState("");
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -785,6 +828,9 @@ export default function App() {
     });
   };
   const [loading, setLoading] = useState(false);
+  const [inspirationReveal, setInspirationReveal] = useState<{ projectId: string; kind: Kind; phase: "loading" | "revealing"; visibleCount: number } | null>(null);
+  const inspirationJobKey = useRef("");
+  const inspirationGeneration = useRef(0);
   const anchorScrollFallback = useRef<number | null>(null);
   const [creationConfirmation, setCreationConfirmation] = useState<{ stage: "initial" | "final"; alternate: boolean } | null>(null);
   const panelContentRef = useRef<HTMLFieldSetElement>(null);
@@ -797,6 +843,8 @@ export default function App() {
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
   const [lastToast, setLastToast] = useState("");
+  const [toastAction, setToastAction] = useState<"community" | null>(null);
+  const [lastToastAction, setLastToastAction] = useState<"community" | null>(null);
   const [uploadError, setUploadError] = useState("");
   const [styleUploadError, setStyleUploadError] = useState("");
   const [zoom, setZoom] = useState(false);
@@ -831,6 +879,13 @@ export default function App() {
   const currentKind = kinds.find((k) => k.id === session.input.kind)!;
   const currentKindVersions = session.versions.filter((version) => version.input.kind === session.input.kind && !isGif(version));
   const hasCurrentKindVersion = currentKindVersions.length > 0;
+  const inspirationReady = typeof session.inspirationReady === "boolean"
+    ? session.inspirationReady
+    : session.inspirationReadyKinds ? session.inspirationReadyKinds.length > 0 : session.versions.some((version) => !isGif(version));
+  const currentInspirationReveal = inspirationReveal?.projectId === activeProject?.id && inspirationReveal.kind === session.input.kind ? inspirationReveal : null;
+  const inspirationBusy = session.inspirationAnalysisRequested || !!currentInspirationReveal;
+  const inspirationVisibleCount = inspirationReady ? questions[session.input.kind].length : currentInspirationReveal?.visibleCount ?? 0;
+  const showInspirationSection = inspirationReady || session.inspirationAnalysisRequested || !!currentInspirationReveal;
   const selectedKind = selected ? artworkKind(selected.input.kind, selected.svg) : currentKind;
   const showSelectedArtwork = !!selected && (selected.input.kind === session.input.kind || previewOverrideId === selected.id);
   const previewKind = showSelectedArtwork ? selectedKind : currentKind;
@@ -856,6 +911,7 @@ export default function App() {
   const showZoom = colorwashMotion ? zoomPresence.mounted && showSelectedArtwork && !!selected : zoom && showSelectedArtwork && !!selected;
   const showToast = colorwashMotion ? toastPresence.mounted : !!toast;
   const displayedToast = toast || (colorwashMotion && toastPresence.mounted ? lastToast : "");
+  const displayedToastAction = toast ? toastAction : colorwashMotion && toastPresence.mounted ? lastToastAction : null;
   useEffect(() => {
     try {
       localStorage.setItem(projectStorageKey, JSON.stringify(workspace));
@@ -907,7 +963,7 @@ export default function App() {
         setProjectActionsOpenId("");
         return;
       }
-      if (!event.target || !(event.target instanceof Element) || !event.target.closest('[role="menu"]') || !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+      if (!event.target || !(event.target instanceof Element) || !event.target.closest('[role="menu"]') || !["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return;
       const items = getMenuItems();
       if (!items.length) return;
       const focusItem = (item: HTMLButtonElement) => {
@@ -919,7 +975,7 @@ export default function App() {
       if (event.key === "Home") { focusItem(items[0]); return; }
       if (event.key === "End") { const lastItem = items.at(-1); if (lastItem) focusItem(lastItem); return; }
       const currentIndex = items.indexOf(event.target as HTMLButtonElement);
-      const direction = event.key === "ArrowDown" ? 1 : -1;
+      const direction = event.key === "ArrowDown" || event.key === "ArrowRight" ? 1 : -1;
       focusItem(items[(currentIndex + direction + items.length) % items.length]);
     };
     document.addEventListener("keydown", onKeyDown);
@@ -961,7 +1017,12 @@ export default function App() {
     return () => observer.disconnect();
   }, []);
   useEffect(() => { if (leftTool) setRenderedLeftTool(leftTool); }, [leftTool]);
-  useEffect(() => { if (toast) setLastToast(toast); }, [toast]);
+  useEffect(() => {
+    if (toast) {
+      setLastToast(toast);
+      setLastToastAction(toastAction);
+    }
+  }, [toast, toastAction]);
   useEffect(() => {
     document.documentElement.dataset.uiTheme = uiTheme;
     try {
@@ -971,6 +1032,9 @@ export default function App() {
     }
   }, [uiTheme]);
   useEffect(() => {
+    inspirationGeneration.current++;
+    inspirationJobKey.current = "";
+    setInspirationReveal(null);
     if (anchorScrollFallback.current !== null) window.clearTimeout(anchorScrollFallback.current);
     anchorScrollFallback.current = null;
     setCreationConfirmation(null);
@@ -981,6 +1045,53 @@ export default function App() {
     setConversationReferences([]);
     setConversationUploadError("");
   }, [session.id]);
+  useEffect(() => {
+    const projectId = activeProject?.id;
+    const kind = session.input.kind;
+    if (!projectId || !session.inspirationAnalysisRequested || inspirationReady || loading || communityView || activePanelTab !== "direction") return;
+    const key = `${projectId}:${kind}`;
+    if (inspirationJobKey.current === key) return;
+    inspirationJobKey.current = key;
+    const token = ++inspirationGeneration.current;
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
+    const timers: number[] = [];
+    const frames: number[] = [];
+    const scrollFrame = window.requestAnimationFrame(() => scrollToSection("questions"));
+    frames.push(scrollFrame);
+    const reveal = (visibleCount: number) => {
+      if (token === inspirationGeneration.current && inspirationJobKey.current === key)
+        setInspirationReveal({ projectId, kind, phase: "revealing", visibleCount });
+    };
+    const finish = () => {
+      if (token !== inspirationGeneration.current || workspaceRef.current.activeProjectId !== projectId) return;
+      scrollToSection("questions");
+      setSession((current) => current.id === projectId
+        ? { ...current, detailsGenerated: true, inspirationReady: true, inspirationAnalysisRequested: false }
+        : current);
+      setInspirationReveal(null);
+      inspirationJobKey.current = "";
+      setActivePanelTab("direction");
+    };
+    setInspirationReveal({ projectId, kind, phase: "loading", visibleCount: 0 });
+    if (reduceMotion) {
+      timers.push(window.setTimeout(() => {
+        reveal(questions[kind].length);
+        timers.push(window.setTimeout(finish, 120));
+      }, 900));
+    } else {
+      timers.push(window.setTimeout(() => reveal(1), 900));
+      timers.push(window.setTimeout(() => reveal(2), 1650));
+      timers.push(window.setTimeout(() => reveal(questions[kind].length), 2400));
+      timers.push(window.setTimeout(finish, 3250));
+    }
+    return () => {
+      frames.forEach((frame) => window.cancelAnimationFrame(frame));
+      timers.forEach((timer) => window.clearTimeout(timer));
+      if (inspirationGeneration.current === token) inspirationGeneration.current++;
+      if (inspirationJobKey.current === key) inspirationJobKey.current = "";
+      setInspirationReveal((current) => current?.projectId === projectId && current.kind === kind ? null : current);
+    };
+  }, [activeProject?.id, session.input.kind, session.inspirationAnalysisRequested, inspirationReady, loading, communityView, activePanelTab]);
   useEffect(() => {
     if (activePanelTab !== "conversation") return;
     const history = conversationHistoryRef.current;
@@ -1022,7 +1133,7 @@ export default function App() {
       if (document.hidden) return;
       document.title = loading ? "正在生成 · AI Creative Studio" : baseTitle.current;
       if (!loading && pendingCompletion.current) {
-        setToast(pendingCompletion.current);
+        notice(pendingCompletion.current);
         pendingCompletion.current = "";
       }
     };
@@ -1041,9 +1152,9 @@ export default function App() {
   useEffect(() => () => { document.title = baseTitle.current; }, []);
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(""), 3000);
+    const timer = setTimeout(() => { setToast(""); setToastAction(null); }, 3000);
     return () => clearTimeout(timer);
-  }, [toast]);
+  }, [toast, toastAction]);
   useEffect(
     () => () => {
       generation.current++;
@@ -1090,6 +1201,7 @@ export default function App() {
       return {
         ...current,
         input,
+        kindChosen: patch.kind ? true : current.kindChosen,
         selected: clearSelection ? "" : current.selected,
         copy: clearSelection ? [] : current.copy,
         copyDirty: clearSelection ? false : current.copyDirty,
@@ -1120,21 +1232,39 @@ export default function App() {
     interruptAnchorScroll();
     if (!panel || !target) return;
     const scroller = narrowLayout ? panel.closest<HTMLElement>(".workspace") ?? panel : panel;
+    const stickyTabs = narrowLayout ? panel.closest<HTMLElement>(".side-panel")?.querySelector<HTMLElement>(".panel-tabs") : null;
+    const sectionPadding = section === "questions" ? Number.parseFloat(window.getComputedStyle(target).paddingTop) || 0 : 0;
+    const targetOffset = section === "questions" && narrowLayout
+      ? Math.max(0, (stickyTabs?.getBoundingClientRect().height ?? 48) - sectionPadding + 4)
+      : 20;
     scroller.scrollTo({
-      top: section === "input" && !narrowLayout ? 0 : scroller.scrollTop + target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 20,
+      top: section === "input" && !narrowLayout ? 0 : scroller.scrollTop + target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - targetOffset,
       behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
     });
     anchorScrollFallback.current = window.setTimeout(finishAnchorScroll, 1500);
   }
   function validateRequiredFields() {
+    if (!session.kindChosen) {
+      setError("请先选择作品类型。");
+      scrollToSection("input");
+      panelContentRef.current?.querySelector<HTMLButtonElement>(".kind-grid button")?.focus();
+      return false;
+    }
     if (!brandName(session.input)) {
       setError("请填写品牌名称。");
       scrollToSection("input");
-      panelContentRef.current?.querySelector<HTMLInputElement>(".custom-brand")?.focus();
+      (session.input.brand === "自定义品牌"
+        ? panelContentRef.current?.querySelector<HTMLInputElement>(".custom-brand")
+        : panelContentRef.current?.querySelector<HTMLSelectElement>("#brand"))?.focus();
       return false;
     }
     setError("");
     return true;
+  }
+  function startInspirationAnalysis() {
+    if (loading || inspirationBusy || session.inspirationAnalysisRequested || session.inspirationReady) return;
+    if (!validateRequiredFields()) return;
+    setSession((current) => ({ ...current, inspirationAnalysisRequested: true }));
   }
   function openCreationConfirmation(action = {
     stage: hasCurrentKindVersion ? "final" as const : "initial" as const,
@@ -1144,8 +1274,20 @@ export default function App() {
     confirmationTriggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setCreationConfirmation(action);
   }
-  function notice(message: string) {
+  function notice(message: string, action: "community" | null = null) {
+    setToastAction(action);
     setToast(message);
+  }
+  function openCommunityView() {
+    setCommunityView(true);
+    cancelProjectRename(false);
+    setLeftTool(null);
+    setThemeMenuOpen(false);
+  }
+  function openCommunityFromToast() {
+    openCommunityView();
+    setToast("");
+    setToastAction(null);
   }
   function complete(message: string) {
     notice(message);
@@ -1199,6 +1341,7 @@ export default function App() {
       const output = await artwork(input, stage, alternate, answers, prompt);
       if (token !== generation.current) return;
       setSession((s) => {
+        const created = new Date().toISOString();
         const version: Version = {
           id: crypto.randomUUID(),
           number: Math.max(0, ...s.versions.map((item) => item.number)) + 1,
@@ -1208,7 +1351,7 @@ export default function App() {
           prompt,
           answers,
           copy: output.copy,
-          created: new Date().toISOString(),
+          created,
           staticConfirmed: false,
           format: "static",
         };
@@ -1228,10 +1371,19 @@ export default function App() {
           motionStage: "confirm-static",
           motionSelected: [],
           previewMotionId: "",
+          conversation: [...s.conversation, {
+            id: makeId(),
+            role: "assistant",
+            text: "作品已生成，可以继续描述修改。",
+            created,
+            references: [],
+            versionId: version.id,
+          }],
         };
       });
       setLeftTool(null);
       setToolError("");
+      if (inspirationReady) setActivePanelTab("conversation");
       complete(
         stage === "initial"
           ? "作品已生成，可以继续调整创作需求并再次生成。"
@@ -1246,17 +1398,19 @@ export default function App() {
     }
   }
   function useVersionAsReference(version: Version) {
-    if (isGif(version)) return;
     const referenceId = `version-reference-${version.id}`;
     const reference: ReferenceImage = {
       id: referenceId,
-      name: `作品版本 ${version.number}`,
-      src: svgUrl(composeArtwork(version.svg, version.copy)),
+      name: `作品版本 ${version.number}${isGif(version) ? " GIF" : ""}`,
+      src: isGif(version) ? version.gif! : svgUrl(composeArtwork(version.svg, version.copy)),
       description: "作为对话调整参考图",
     };
-    setConversationReferences((current) => current.some((item) => item.id === referenceId) ? current : [...current, reference]);
+    const label = nextConversationImageLabel(conversationReferences, referenceId);
+    setConversationReferences((current) => current.some((item) => item.id === referenceId)
+      ? current
+      : [...current, { ...reference, kind: "image" }]);
     setActivePanelTab("conversation");
-    notice("已添加到输入框的参考图。");
+    notice(`已添加${label}到输入框。`);
   }
   function openConversationPanel() {
     if ((!selected || isGif(selected)) && conversationSource) {
@@ -1303,7 +1457,7 @@ export default function App() {
     const input: Input = {
       ...sourceVersion.input,
       description: [sourceVersion.input.description, text].filter(Boolean).join("\n"),
-      referenceImages: [...sourceVersion.input.referenceImages, ...references],
+      referenceImages: [...sourceVersion.input.referenceImages, ...references.filter((reference): reference is Extract<ConversationAttachment, { kind: "image" }> => reference.kind === "image")],
     };
     const answers = [...sourceVersion.answers];
     const prompt = makePrompt(input, answers);
@@ -1397,18 +1551,32 @@ export default function App() {
   }
   async function upload(fileInput: File | FileList | File[] | undefined, target: "artwork" | "style" | "conversation" = "artwork") {
     const files = Array.from(fileInput instanceof File ? [fileInput] : fileInput ?? []);
-    const selectedFiles = target === "style" ? files.slice(0, 1) : files;
-    if (!selectedFiles.length) return;
     const setMessage = target === "style" ? setStyleUploadError : target === "conversation" ? setConversationUploadError : setUploadError;
-    const supported = selectedFiles.filter((file) => ["image/png", "image/jpeg", "image/webp"].includes(file.type));
-    const tooLarge = supported.filter((file) => file.size > 4 * 1024 * 1024);
-    const validFiles = supported.filter((file) => file.size <= 4 * 1024 * 1024);
+    const artworkSlots = Math.max(0, 10 - session.input.referenceImages.length);
+    const selectedFiles = target === "style" ? files.slice(0, 1) : target === "artwork" ? files.slice(0, artworkSlots) : files;
+    const countMessage = target === "artwork" && files.length > artworkSlots
+      ? artworkSlots ? `参考图片最多 10 张，本次最多还能添加 ${artworkSlots} 张。` : "参考图片最多 10 张。"
+      : "";
+    if (!files.length) return;
+    if (!selectedFiles.length) { setMessage(countMessage); return; }
+    const imageTypes = ["image/png", "image/jpeg", "image/webp"];
+    const sizeLimit = target === "artwork" ? 20 : 4;
+    const sizeLimitBytes = sizeLimit * 1024 * 1024;
+    const supported = selectedFiles.filter((file) => imageTypes.includes(file.type));
+    const tooLarge = selectedFiles.filter((file) => file.size > sizeLimitBytes);
+    const validFiles = supported.filter((file) => file.size <= sizeLimitBytes);
     const initialErrors = [
-      ...selectedFiles.filter((file) => !["image/png", "image/jpeg", "image/webp"].includes(file.type)).map((file) => `${file.name}：支持 PNG、JPG 或 WebP。`),
-      ...tooLarge.map((file) => `${file.name}：需小于 4 MB。`),
+      ...(countMessage ? [countMessage] : []),
+      ...(target === "conversation" ? [] : selectedFiles.filter((file) => !imageTypes.includes(file.type)).map((file) => `${file.name}：支持 PNG、JPG 或 WebP。`)),
+      ...tooLarge.map((file) => `${file.name}：单张最大 ${sizeLimit} MB。`),
     ];
     setMessage(initialErrors.join(" "));
-    if (!validFiles.length) return;
+    const fileAttachments: ConversationAttachment[] = target === "conversation"
+      ? selectedFiles.filter((file) => !imageTypes.includes(file.type) && file.size <= sizeLimitBytes).map((file) => ({
+        id: makeId(), kind: "file", name: file.name, mimeType: file.type || "application/octet-stream", size: file.size,
+      }))
+      : [];
+    if (!validFiles.length && !fileAttachments.length) return;
 
     const projectId = workspaceRef.current.activeProjectId;
     const uploadVersion = uploadGeneration.current;
@@ -1442,10 +1610,11 @@ export default function App() {
     const uploaded = results.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
     const processingErrors = results.flatMap((result) => result.status === "rejected" ? [result.reason instanceof Error ? result.reason.message : "有图片无法处理，请重试。"] : []);
     setMessage([...initialErrors, ...processingErrors].join(" "));
-    if (!uploaded.length) return;
+    if (!uploaded.length && !fileAttachments.length) return;
 
     if (target === "conversation") {
-      setConversationReferences((current) => [...current, ...uploaded]);
+      const conversationsImages: ConversationAttachment[] = uploaded.map((image) => ({ ...image, kind: "image" }));
+      setConversationReferences((current) => [...current, ...conversationsImages, ...fileAttachments]);
       return;
     }
     if (target === "style") {
@@ -1463,7 +1632,8 @@ export default function App() {
       return;
     }
     setSession((current) => {
-      const input = { ...current.input, referenceImages: [...current.input.referenceImages, ...uploaded] };
+      const remainingSlots = Math.max(0, 10 - current.input.referenceImages.length);
+      const input = { ...current.input, referenceImages: [...current.input.referenceImages, ...uploaded.slice(0, remainingSlots)] };
       return { ...current, input, promptSourceDirty: true, briefDirty: true };
     });
   }
@@ -1604,6 +1774,7 @@ export default function App() {
 
   function openPublishDialog() {
     if (!selected) return;
+    setPublishSource("canvas");
     publishTriggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const title = selected.copy.find((field) => field.role === "headline" && field.value.trim())?.value.trim();
     setPublishProjectId(workspaceRef.current.activeProjectId);
@@ -1619,6 +1790,7 @@ export default function App() {
       notice("这个项目还没有作品，请先生成一张图片。");
       return;
     }
+    setPublishSource("community");
     publishTriggerRef.current = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     const title = version.copy.find((field) => field.role === "headline" && field.value.trim())?.value.trim();
     setPublishProjectId(project.id);
@@ -1629,6 +1801,7 @@ export default function App() {
 
   function publishToCommunity() {
     if (!publishVersion) return;
+    const canvasOrigin = publishSource === "canvas";
     const version = publishVersion;
     const input: Input = {
       ...version.input,
@@ -1670,8 +1843,8 @@ export default function App() {
     setPublishProjectId("");
     setPublishVersionId("");
     setLeftTool(null);
-    setCommunityView(true);
-    notice("作品已发布到社区。");
+    if (!canvasOrigin) setCommunityView(true);
+    notice("作品已发布到社区。", canvasOrigin ? "community" : null);
   }
 
   function likeCommunityPost(id: string) {
@@ -1716,7 +1889,9 @@ export default function App() {
         input: { ...item.input, referenceImages: [] },
         versions: [version],
         selected: version.id,
+        kindChosen: true,
         answers: [...item.answers],
+        inspirationReady: !isGif(version),
         prompt,
         promptSourceDirty: false,
         briefDirty: false,
@@ -1745,7 +1920,7 @@ export default function App() {
       setError("");
       notice("已复制到我的项目，创作方向和细节偏好已保留。");
     } catch (cause) {
-      setToast(cause instanceof Error ? cause.message : "复制社区作品失败，请重试。");
+      notice(cause instanceof Error ? cause.message : "复制社区作品失败，请重试。");
     }
   }
 
@@ -1762,7 +1937,7 @@ export default function App() {
     if (!svg) {
       const source = await fetch(item.imagePath || `/artworks/${item.input.kind}-${item.stage ?? "initial"}.svg`);
       if (!source.ok) {
-        setToast("社区作品暂时无法下载，请稍后重试。");
+        notice("社区作品暂时无法下载，请稍后重试。");
         return;
       }
       svg = await source.text();
@@ -1796,7 +1971,7 @@ export default function App() {
   function saveProjectTitle(projectId: string) {
     const title = projectTitleDraft.trim();
     if (!title) {
-      setToast("项目标题不能为空。");
+      notice("项目标题不能为空。");
       return;
     }
     const now = new Date().toISOString();
@@ -1889,6 +2064,7 @@ export default function App() {
   }
 
   function newProject() {
+    if (inspirationBusy) return;
     setProjectActionsOpenId("");
     setCommunityView(false);
     cancelProjectRename(false);
@@ -1917,6 +2093,7 @@ export default function App() {
     notice("已新建项目。");
   }
   function openProject(projectId: string) {
+    if (inspirationBusy) return;
     setProjectActionsOpenId("");
     setCommunityView(false);
     cancelProjectRename(false);
@@ -1966,7 +2143,7 @@ export default function App() {
             {sidebarCollapsed ? <PanelLeftOpen size={16} aria-hidden="true" /> : <PanelLeftClose size={16} aria-hidden="true" />}
           </button>
         </header>
-        <button type="button" className="sidebar-new-project button primary" aria-label="新建项目" title="新建项目" onClick={() => { newProject(); if (narrowLayout) { setSidebarCollapsed(true); sidebarToggleRef.current?.focus(); } }}>
+        <button type="button" className="sidebar-new-project button primary" aria-label="新建项目" title="新建项目" disabled={inspirationBusy} onClick={() => { newProject(); if (narrowLayout) { setSidebarCollapsed(true); sidebarToggleRef.current?.focus(); } }}>
           <Plus size={16} aria-hidden="true" />
           <span>新建项目</span>
         </button>
@@ -2002,6 +2179,7 @@ export default function App() {
                       aria-current={active ? "page" : undefined}
                       aria-label={project.copiedFromCommunity ? `${project.title}，社区复制项目` : project.title}
                       title={project.title}
+                      disabled={inspirationBusy}
                       onClick={() => { setCommunityView(false); openProject(project.id); if (narrowLayout) { setSidebarCollapsed(true); sidebarToggleRef.current?.focus(); } }}
                     >
                       <span className="sidebar-project-copy">
@@ -2022,6 +2200,7 @@ export default function App() {
                         aria-expanded={projectActionsOpenId === project.id}
                         aria-controls={`project-actions-${project.id}`}
                         title="项目操作"
+                        disabled={inspirationBusy}
                         onClick={() => {
                           projectActionsInitialFocus.current = "first";
                           setProjectActionsOpenId((openId) => openId === project.id ? "" : project.id);
@@ -2036,14 +2215,12 @@ export default function App() {
                         <MoreHorizontal size={16} aria-hidden="true" />
                       </button>
                       {projectActionsOpenId === project.id && (
-                        <div id={`project-actions-${project.id}`} className="sidebar-project-actions-menu" role="menu" aria-label={`项目操作：${project.title}`}>
-                          <button type="button" role="menuitem" tabIndex={-1} onClick={() => beginProjectRename(project)}>
+                        <div id={`project-actions-${project.id}`} className="sidebar-project-actions-menu" role="menu" aria-orientation="horizontal" aria-label={`项目操作：${project.title}`}>
+                          <button type="button" role="menuitem" aria-label="编辑名称" title="编辑名称" tabIndex={-1} onClick={() => beginProjectRename(project)}>
                             <Pencil size={14} aria-hidden="true" />
-                            <span>编辑名称</span>
                           </button>
-                          <button type="button" role="menuitem" tabIndex={-1} className="is-danger" onClick={() => requestProjectDelete(project)}>
+                          <button type="button" role="menuitem" aria-label="删除项目" title="删除项目" tabIndex={-1} className="is-danger" onClick={() => requestProjectDelete(project)}>
                             <Trash2 size={14} aria-hidden="true" />
-                            <span>删除项目</span>
                           </button>
                         </div>
                       )}
@@ -2062,10 +2239,11 @@ export default function App() {
           <button
             type="button"
             className={`sidebar-community ${communityView ? "active" : ""}`}
+            disabled={inspirationBusy}
             aria-current={communityView ? "page" : undefined}
             aria-label="灵感社区"
             title="灵感社区"
-            onClick={() => { setCommunityView(true); cancelProjectRename(false); setLeftTool(null); setThemeMenuOpen(false); }}
+            onClick={openCommunityView}
           >
             <UsersRound size={15} aria-hidden="true" />
             <span>社区</span>
@@ -2158,11 +2336,9 @@ export default function App() {
               {showSelectedArtwork && isGif(selected) && <span className="phase-tag gif-badge">GIF</span>}
             </div>
             <div className="canvas-controls">
-              <span>
-                {showSelectedArtwork && selected
-                  ? selectedKind.size
-                  : currentKind.size}
-              </span>
+              {((showSelectedArtwork && selected) || session.kindChosen) && (
+                <span>{showSelectedArtwork && selected ? selectedKind.size : currentKind.size}</span>
+              )}
               <button
                 className="icon-button"
                 aria-label="放大预览"
@@ -2184,21 +2360,23 @@ export default function App() {
               <div className="artboard-onboarding">
                 <h2>开始创作吧 <span aria-hidden="true">🪄</span></h2>
                 <ol>
-                  <li>选择或简单描述你的创作方向</li>
-                  <li>AI 帮你补充灵感，一起完善想法</li>
-                  <li>用自然语言，随时微调作品</li>
+                  <li><span className="onboarding-step-number" aria-hidden="true">01</span><span>选择或简单描述你的创作方向</span></li>
+                  <li><span className="onboarding-step-number" aria-hidden="true">02</span><span>AI 帮你补充灵感，一起完善想法</span></li>
+                  <li><span className="onboarding-step-number" aria-hidden="true">03</span><span>用自然语言，随时微调作品</span></li>
                 </ol>
-                <div className="artboard-onboarding-community">
+                <button
+                  type="button"
+                  className="artboard-onboarding-community"
+                  aria-label="前往社区，寻找灵感或发布你的创作"
+                  title="前往社区"
+                  disabled={inspirationBusy}
+                  onClick={openCommunityView}
+                >
                   <span>✨ 前往社区，寻找灵感或发布你的创作～</span>
-                  <button
-                    type="button"
-                    aria-label="进入社区"
-                    title="进入社区"
-                    onClick={() => { setCommunityView(true); cancelProjectRename(false); setLeftTool(null); setThemeMenuOpen(false); }}
-                  >
+                  <span className="artboard-onboarding-community-arrow" aria-hidden="true">
                     <ArrowRight size={17} aria-hidden="true" />
-                  </button>
-                </div>
+                  </span>
+                </button>
               </div>
             ) : (
               <div className="artboard-placeholder" role="img" aria-label="作品尚未生成">
@@ -2336,42 +2514,54 @@ export default function App() {
                 </div>
               ) : (
                 session.versions.map((v) => (
-                  <button
-                    key={v.id}
-                    data-version-id={v.id}
-                    className={`version-item ${session.selected === v.id ? "selected" : ""}`}
-                    aria-pressed={session.selected === v.id}
-                    disabled={loading}
-                    onClick={() => {
-                      setPreviewOverrideId(v.id);
-                      setSession((s) => ({
-                        ...s,
-                        selected: v.id,
-                        copy: v.copy ?? [],
-                        copyDirty: false,
-                        staticConfirmed: !!v.staticConfirmed,
-                        motionStage: v.staticConfirmed ? "choose" : "confirm-static",
-                        motionSelected: [],
-                        previewMotionId: "",
-                      }));
-                      if (isGif(v) && leftTool !== "export") setLeftTool(null);
-                      setToolError("");
-                      notice(`正在查看版本 ${v.number}`);
-                    }}
-                  >
-                    <div className="version-thumb">
-                      <img src={versionPreview(v)} alt={`版本 ${v.number}${isGif(v) ? " GIF · " + v.motionTitle : ""}缩略图`} />
-                      {session.selected === v.id && (
-                        <span>
-                          <Check size={12} />
-                        </span>
-                      )}
-                    </div>
-                    <span>
-                      版本 {v.number}
-                      {isGif(v) && <small className="gif-badge">GIF</small>}
-                    </span>
-                  </button>
+                  <div key={v.id} className={`version-item ${session.selected === v.id ? "selected" : ""}`}>
+                    <button
+                      type="button"
+                      data-version-id={v.id}
+                      className="version-select"
+                      aria-pressed={session.selected === v.id}
+                      disabled={loading}
+                      onClick={() => {
+                        setPreviewOverrideId(v.id);
+                        setSession((s) => ({
+                          ...s,
+                          selected: v.id,
+                          copy: v.copy ?? [],
+                          copyDirty: false,
+                          staticConfirmed: !!v.staticConfirmed,
+                          motionStage: v.staticConfirmed ? "choose" : "confirm-static",
+                          motionSelected: [],
+                          previewMotionId: "",
+                        }));
+                        if (isGif(v) && leftTool !== "export") setLeftTool(null);
+                        setToolError("");
+                        notice(`正在查看版本 ${v.number}`);
+                      }}
+                    >
+                      <div className="version-thumb">
+                        <img src={versionPreview(v)} alt={`版本 ${v.number}${isGif(v) ? " GIF · " + v.motionTitle : ""}缩略图`} />
+                        {session.selected === v.id && (
+                          <span className="version-selected-mark">
+                            <Check size={12} />
+                          </span>
+                        )}
+                      </div>
+                      <span>
+                        版本 {v.number}
+                        {isGif(v) && <small className="gif-badge">GIF</small>}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="version-add-to-chat"
+                      aria-label={`添加版本 ${v.number} 到对话`}
+                      title="添加到对话"
+                      disabled={loading}
+                      onClick={() => useVersionAsReference(v)}
+                    >
+                      <ImagePlus size={13} aria-hidden="true" />
+                    </button>
+                  </div>
                 ))
               )}
             </div>
@@ -2379,19 +2569,20 @@ export default function App() {
         </section>
         <aside className="side-panel">
           <nav className="panel-tabs" aria-label="创作方式">
-            <button type="button" className={activePanelTab === "direction" ? "active" : ""} aria-current={activePanelTab === "direction" ? "page" : undefined} onClick={() => setActivePanelTab("direction")}>创作方向</button>
-            <button type="button" className={activePanelTab === "conversation" ? "active" : ""} aria-current={activePanelTab === "conversation" ? "page" : undefined} onClick={openConversationPanel}>对话调整</button>
+            <button type="button" className={activePanelTab === "direction" ? "active" : ""} aria-current={activePanelTab === "direction" ? "page" : undefined} disabled={loading || inspirationBusy} onClick={() => setActivePanelTab("direction")}>创作方向</button>
+            <button type="button" className={activePanelTab === "conversation" ? "active" : ""} aria-current={activePanelTab === "conversation" ? "page" : undefined} disabled={loading || inspirationBusy} onClick={openConversationPanel}>对话调整</button>
           </nav>
           {activePanelTab === "direction" ? (
             <>
           <fieldset
             className="panel-content"
             ref={panelContentRef}
+            aria-busy={inspirationBusy}
             onScrollEnd={!narrowLayout ? finishAnchorScroll : undefined}
             onPointerDown={!narrowLayout ? interruptAnchorScroll : undefined}
             onWheel={!narrowLayout ? interruptAnchorScroll : undefined}
             onTouchStart={!narrowLayout ? interruptAnchorScroll : undefined}
-            disabled={loading}
+            disabled={loading || inspirationBusy}
           >
             <header className="creation-panel-heading"><h2>创作方向</h2></header>
             <section className="creation-section direction-section" ref={directionSectionRef} id="creation-direction">
@@ -2406,6 +2597,7 @@ export default function App() {
                     value={session.input.brand}
                     onChange={(e) => updateInput({ brand: e.target.value })}
                   >
+                    <option value="" disabled>选择品牌</option>
                     {[
                       "VF集团",
                       "The North Face",
@@ -2437,8 +2629,8 @@ export default function App() {
                   {kinds.map((k) => (
                     <button
                       key={k.id}
-                      className={session.input.kind === k.id ? "active" : ""}
-                      aria-pressed={session.input.kind === k.id}
+                      className={session.kindChosen && session.input.kind === k.id ? "active" : ""}
+                      aria-pressed={session.kindChosen && session.input.kind === k.id}
                       onClick={() => updateInput({ kind: k.id })}
                     >
                       <span className="kind-title">
@@ -2578,7 +2770,7 @@ export default function App() {
                 >
                   <ImagePlus size={18} />
                   <span>{session.input.referenceImages.length ? "继续上传参考图片" : "上传参考图片"}</span>
-                  <small>可多选 · JPG、PNG、WebP · 单张最大 4 MB</small>
+                  <small>可多选 · JPG、PNG、WebP · 最多 10 张 · 单张最大 20 MB</small>
                 </button>
                 {uploadError && <p className="field-error">{uploadError}</p>}
                 </div>
@@ -2598,7 +2790,7 @@ export default function App() {
 
                   <span>{session.input.description.length}/1000</span>
                 </div>
-                {session.input.description.trim() && !session.answers.some((answer) => answer.trim()) && (
+                {hasCurrentKindVersion && session.input.description.trim() && !session.answers.some((answer) => answer.trim()) && (
                   <button type="button" className="ai-details-nudge" onClick={() => scrollToSection("questions")}>
                     <span className="ai-details-nudge-icon"><Sparkles size={14} aria-hidden="true" /></span>
                     <span className="ai-details-nudge-copy"><strong>想让 AI 更贴近你的想法？</strong><small>添加一两项氛围或构图偏好即可，选填。</small></span>
@@ -2608,8 +2800,8 @@ export default function App() {
                 </div>
               </div>
             </section>
-            <section className="creation-section details-section" ref={detailsSectionRef} id="creation-details">
-              <div className="ai-details-card">
+            {showInspirationSection && <section className="creation-section details-section" ref={detailsSectionRef} id="creation-details">
+              <div className={`ai-details-card${inspirationBusy && currentInspirationReveal?.phase === "revealing" ? " is-revealing" : ""}`} aria-busy={!inspirationReady}>
                 <header className="ai-details-header">
                   <span className="ai-details-icon"><Sparkles size={16} aria-hidden="true" /></span>
                   <div>
@@ -2618,16 +2810,25 @@ export default function App() {
                 </header>
                 <div className="detail-preferences">
                   {detailQuestions.map((question, index) => {
+                    if (index >= inspirationVisibleCount) return null;
                     const value = session.answers[index] || "";
                     const selectedOption = question.options.includes(value);
                   const hasCustomPreference = !selectedOption && !!value.trim();
                     const label = detailLabels[session.input.kind][index];
+                    const isTyping = inspirationBusy && currentInspirationReveal?.phase === "revealing";
                     return (
-                      <div className="detail-preference" key={`${session.input.kind}-${index}`}>
-                      <div className="detail-preference-label">{label}</div>
+                      <div className={`detail-preference${inspirationBusy && currentInspirationReveal?.phase === "revealing" ? " is-revealing" : ""}`} key={`${session.input.kind}-${index}`}>
+                      <div className={`detail-preference-label${isTyping ? " is-typing" : ""}`} style={isTyping ? { "--type-steps": Array.from(label).length } as CSSProperties : undefined}>{label}</div>
                         <div className="preference-options" role="group" aria-label={label}>
-                          {question.options.map((option) => (
-                            <button type="button" className={value === option ? "selected" : ""} aria-pressed={value === option} key={option} onClick={() => updateAnswerAt(index, value === option ? "" : option)}>{option}</button>
+                          {question.options.map((option, optionIndex) => (
+                            <button
+                              type="button"
+                              className={`${value === option ? "selected" : ""}${isTyping ? " is-generating" : ""}`}
+                              aria-pressed={value === option}
+                              key={option}
+                              onClick={() => updateAnswerAt(index, value === option ? "" : option)}
+                              style={isTyping ? { "--type-steps": Array.from(option).length, "--option-delay": `${optionIndex * 100}ms` } as CSSProperties : undefined}
+                            ><span className={`preference-option-copy${isTyping ? " is-typing" : ""}`}>{option}</span></button>
                           ))}
                         {hasCustomPreference && <button type="button" className="preference-custom-selected selected" aria-label={`已选自定义偏好：${value}`} aria-pressed="true" onClick={() => updateAnswerAt(index, "")}><Check size={12} aria-hidden="true" />自定义</button>}
                         </div>
@@ -2637,11 +2838,11 @@ export default function App() {
                   })}
                 </div>
               </div>
-            </section>
+            </section>}
           </fieldset>
           <div className="panel-footer">
             {error && <div role="alert" className="error-box"><span>{error}</span></div>}
-            <button className="button primary full" disabled={loading} onClick={() => openCreationConfirmation()}><Sparkles size={16} aria-hidden="true" />立即生成</button>
+            <button className="button primary full" disabled={loading || inspirationBusy} onClick={() => inspirationReady ? openCreationConfirmation() : startInspirationAnalysis()}><Sparkles size={16} aria-hidden="true" />{inspirationReady ? "立即生成" : "AI分析"}</button>
           </div>
             </>
           ) : (
@@ -2658,12 +2859,12 @@ export default function App() {
                   <div className="conversation-history" ref={conversationHistoryRef} aria-live="polite">
                     {session.conversation.length === 0 && conversationSource && (
                       <div className="conversation-welcome">
-                        <p>作品已生成。告诉我你想怎么调整，或将当前图加入参考图。</p>
+                        <p>想改哪里？直接告诉我。</p>
                         <article className="conversation-output-card">
                           <img src={versionPreview(conversationSource)} alt={`当前作品版本 ${conversationSource.number}`} />
                           <div className="conversation-output-meta">
                             <span>参考版本 · {conversationSource.number}</span>
-                            <button type="button" onClick={() => useVersionAsReference(conversationSource)}><ImagePlus size={13} aria-hidden="true" />用作参考图</button>
+                            <button type="button" onClick={() => useVersionAsReference(conversationSource)}><ImagePlus size={13} aria-hidden="true" />添加为参考图</button>
                           </div>
                         </article>
                       </div>
@@ -2676,13 +2877,16 @@ export default function App() {
                           <div className="conversation-message-body">
                             <p>{message.text}</p>
                             {message.references.length > 0 && <div className="conversation-message-references">
-                              {message.references.map((reference) => <span key={reference.id}><img src={reference.src} alt="" />参考图</span>)}
+                              {message.references.map((reference, index) => <span key={reference.id}>
+                                {reference.kind === "image" ? <img src={reference.src} alt="" /> : <i className="conversation-reference-file-icon"><FileText size={13} aria-hidden="true" /></i>}
+                                {conversationReferenceLabel(message.references, index)}
+                              </span>)}
                             </div>}
                             {messageVersion && <article className="conversation-output-card">
                               <img src={versionPreview(messageVersion)} alt={`调整后的作品版本 ${messageVersion.number}`} />
                               <div className="conversation-output-meta">
                                 <span>新版本 · {messageVersion.number}</span>
-                                {!isGif(messageVersion) && <button type="button" onClick={() => useVersionAsReference(messageVersion)}><ImagePlus size={13} aria-hidden="true" />用作参考图</button>}
+                                {!isGif(messageVersion) && <button type="button" onClick={() => useVersionAsReference(messageVersion)}><ImagePlus size={13} aria-hidden="true" />添加为参考图</button>}
                               </div>
                             </article>}
                           </div>
@@ -2691,30 +2895,30 @@ export default function App() {
                     })}
                   </div>
                   <div className="conversation-composer" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); void upload(event.dataTransfer.files, "conversation"); }}>
-                    {conversationReferences.length > 0 && <div className="conversation-reference-list" aria-label="已添加的参考图">
-                      {conversationReferences.map((reference) => <div className="conversation-reference-chip" key={reference.id}>
-                        <img src={reference.src} alt="" />
-                        <span title={reference.name}>参考图</span>
-                        <button type="button" aria-label={`移除参考图 ${reference.name}`} onClick={() => setConversationReferences((current) => current.filter((item) => item.id !== reference.id))}><X size={12} aria-hidden="true" /></button>
+                    {conversationReferences.length > 0 && <div className="conversation-reference-list" aria-label="已添加的图片和文件">
+                      {conversationReferences.map((reference, index) => <div className="conversation-reference-chip" key={reference.id}>
+                        {reference.kind === "image" ? <img src={reference.src} alt="" /> : <i className="conversation-reference-file-icon"><FileText size={14} aria-hidden="true" /></i>}
+                        <span title={reference.name}>{conversationReferenceLabel(conversationReferences, index)}</span>
+                        <button type="button" aria-label={`移除${conversationReferenceLabel(conversationReferences, index)}`} onClick={() => setConversationReferences((current) => current.filter((item) => item.id !== reference.id))}><X size={12} aria-hidden="true" /></button>
                       </div>)}
                     </div>}
                     <input
                       ref={conversationUploadInput}
                       className="visually-hidden"
                       type="file"
-                      aria-label="添加参考图"
-                      accept="image/png,image/jpeg,image/webp"
+                      aria-label="添加图片或文件"
+                      accept="image/png,image/jpeg,image/webp,.pdf,.txt,.doc,.docx,.ppt,.pptx,application/pdf,text/plain"
                       multiple
                       onChange={(event) => { void upload(event.currentTarget.files || undefined, "conversation"); event.currentTarget.value = ""; }}
                     />
                     <div className="conversation-composer-box">
-                      <button type="button" className="conversation-attach-button" aria-label="添加参考图" title="添加参考图" onClick={() => conversationUploadInput.current?.click()}><Plus size={17} aria-hidden="true" /></button>
+                      <button type="button" className="conversation-attach-button" aria-label="添加图片或文件" title="添加图片或文件" onClick={() => conversationUploadInput.current?.click()}><Plus size={17} aria-hidden="true" /></button>
                       <textarea
                         aria-label="描述要调整的内容"
                         value={conversationDraft}
-                        maxLength={500}
+                        maxLength={1000}
                         rows={3}
-                        placeholder="描述你想调整的地方，例如：保留文字和构图，把背景调成更浅的粉紫色"
+                        placeholder="说说你想怎么调整这张图…"
                         onChange={(event) => setConversationDraft(event.target.value)}
                         onPaste={(event) => {
                           const files = Array.from(event.clipboardData.files);
@@ -2722,21 +2926,27 @@ export default function App() {
                         }}
                         onKeyDown={(event) => {
                           const nativeEvent = event.nativeEvent;
-                          if (event.key === "Enter" && !event.shiftKey && !nativeEvent.isComposing && nativeEvent.keyCode !== 229) {
+                          if (event.key === "Enter" && event.shiftKey && !nativeEvent.isComposing && nativeEvent.keyCode !== 229) {
                             event.preventDefault();
                             void submitConversationAdjustment();
                           }
                         }}
                       />
-                      <button type="button" className="conversation-submit-button" aria-label="生成新版本" title="生成新版本" disabled={loading || !conversationDraft.trim()} onClick={() => void submitConversationAdjustment()}><Sparkles size={16} aria-hidden="true" /></button>
+                      <button type="button" className="conversation-submit-button" aria-label="发送" title="发送" disabled={loading || !conversationDraft.trim()} onClick={() => void submitConversationAdjustment()}><ArrowUp size={17} aria-hidden="true" /></button>
                     </div>
                     {conversationUploadError && <p className="field-error">{conversationUploadError}</p>}
                     {error && <p className="field-error" role="alert">{error}</p>}
-                    <div className="conversation-composer-hint"><span>Enter 生成 · Shift + Enter 换行</span><span>{conversationDraft.length}/500</span></div>
+                    <div className="conversation-composer-hint"><span>Enter 换行 · Shift + Enter 发送</span><span>{conversationDraft.length}/1000</span></div>
                   </div>
                 </>
               )}
             </section>
+          )}
+          {(currentInspirationReveal?.phase === "loading" || session.inspirationAnalysisRequested) && (
+            <div className="inspiration-loading-overlay" role="status" aria-live="polite" aria-atomic="true">
+              <span className="inspiration-loading-mark" aria-hidden="true"><Sparkles size={18} /></span>
+              <span>AI 正在分析你的创作方向…</span>
+            </div>
           )}
         </aside>
           </>
@@ -2818,12 +3028,14 @@ export default function App() {
       {showToast && (
         <div
           className={`toast ${colorwashMotion ? `motion-presence ${toast ? "is-open" : "is-closing"}` : ""}`}
-          role="status"
+          role={displayedToastAction ? undefined : "status"}
+          aria-live="polite"
           aria-hidden={!toast}
           inert={!toast ? true : undefined}
         >
           <Check size={15} />
-          {displayedToast}
+          <span className="toast-message">{displayedToast}</span>
+          {displayedToastAction === "community" && <button type="button" className="toast-action" onClick={openCommunityFromToast}>前往社区</button>}
         </div>
       )}
       {showZoom && selected && (

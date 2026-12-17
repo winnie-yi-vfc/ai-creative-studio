@@ -9,7 +9,6 @@ import {
   Maximize2,
   MessageCircle,
   Plus,
-  Share2,
   X,
 } from "lucide-react";
 import "./community.css";
@@ -321,9 +320,8 @@ export function CommunityView({ items, projects, onLike, onCopy, onDownload, onP
               onClick={() => publishMenuOpen ? setPublishMenuOpen(false) : openPublishMenu()}
               onKeyDown={handlePublishTriggerKeyDown}
             >
-              <Share2 size={15} aria-hidden="true" />
+              <Plus size={16} aria-hidden="true" />
               <span>发布作品</span>
-              <ChevronDown size={13} aria-hidden="true" />
             </button>
             {publishMenuOpen && <div ref={publishMenuElementRef} className="community-publish-menu" id="community-publish-project-options" role="menu" aria-label="选择历史项目发布" tabIndex={-1}>
               <div className="community-publish-menu-title">选择要发布的项目</div>
