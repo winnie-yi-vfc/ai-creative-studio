@@ -3,12 +3,12 @@
 ## Visual modes
 
 - **简洁** — the existing neutral interface.
-- **浅彩渐变** — 默认视觉风格，以轻柔粉白紫底图、Noomo 几何感字体和克制的像素细节构成。两种模式共用相同布局、内容和交互。
+- **浅彩渐变** — 默认视觉风格，以白色渐隐到中性灰紫雾面的底图、Noomo 几何感字体和克制的像素细节构成。两种模式共用相同布局、内容和交互。
 - The sidebar's style control stores the preference in browser storage under `acs-ui-theme-v2`. New users see 浅彩渐变 by default; a style change never alters project or artwork data.
 
 ## Color and material
 
-The colorwash theme uses an irregular pink-purple haze along the bottom that fades upward into white. Its background contains no green: blush `#F2D3E5`, lilac `#DFD0F0`, and periwinkle `#EFE6F6` over `#FFFFFF`.
+The colorwash theme uses a very low-saturation cool gray-lilac haze near the bottom that dissolves irregularly upward into white. The bottom tone is `#E9E8EF`, blending through `#F2F1F5` to `#FFFFFF`; keep the purple undertone subtle and avoid pink or green.
 
 | Token | Value | Use |
 | --- | --- | --- |
@@ -17,9 +17,8 @@ The colorwash theme uses an irregular pink-purple haze along the bottom that fad
 | `--studio-accent` | `#7F6B98` | Muted violet pixel marks and interaction accents |
 | `--studio-selected-bg` | `#F0EBF8` | Selected cards, history rows, and format choices |
 | `--studio-selected-border` | `#7F6B98` | Selection outlines and indicators |
-| `--studio-blush` | `#F2D3E5` | Subtle pink wash at the bottom |
-| `--studio-lilac` | `#DFD0F0` | Soft purple wash at the bottom |
-| `--studio-periwinkle` | `#EFE6F6` | Cool lilac wash |
+| `--studio-mist` | `#E9E8EF` | Neutral cool gray-lilac haze at the bottom |
+| `--studio-mist-light` | `#F2F1F5` | Lighter transition toward white |
 
 Panels use translucent white, a fine white edge, and 24–32 px backdrop blur. The canvas stage uses the same translucent white fill and backdrop blur as the side panel, with no separate purple tint. Keep generated artwork fully opaque and unfiltered; the ambient wash belongs behind the panels, never on the artwork itself.
 

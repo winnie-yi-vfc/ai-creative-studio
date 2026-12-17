@@ -1849,8 +1849,8 @@ select {
   background: linear-gradient(135deg, #f4f5f3 50%, #fff 50%);
 }
 .theme-indicator.colorwash {
-  border-color: #e7ddeb;
-  background: linear-gradient(0deg, #eadcf1, #fbf7fc 64%, #fff);
+  border-color: #e5e4eb;
+  background: linear-gradient(0deg, #e9e8ef 0%, #f2f1f5 64%, #fff 100%);
 }
 .theme-dropdown {
   top: 43px;
@@ -1887,13 +1887,13 @@ select {
   border-radius: 6px;
 }
 .theme-option-classic { background: linear-gradient(135deg, #fff 0 49%, #f0f2f1 49% 100%); }
-.theme-option-colorwash { background: linear-gradient(0deg, #eadcf1 0%, #fbf7fc 60%, #fff 100%); }
+.theme-option-colorwash { background: linear-gradient(0deg, #e9e8ef 0%, #f2f1f5 60%, #fff 100%); }
 .theme-option-copy { display: grid; gap: 2px; min-width: 0; }
 .theme-option-copy strong { color: #323b35; font-size: 11px; font-weight: 500; }
 .theme-option-copy small { color: #626b79; font-size: 9px; }
 .theme-option > svg { flex: 0 0 auto; margin-left: auto; color: #66746a; }
 
-/* ACS Colorwash: a diffuse rose-lilac field that fades from the lower edge into white. */
+/* ACS Colorwash: neutral gray-lilac mist that fades from the lower edge into white. */
 :root[data-ui-theme="colorwash"] {
   --studio-base: #ffffff;
   --studio-ink: #080b11;
@@ -1903,9 +1903,8 @@ select {
   --studio-glass-strong: rgba(255, 255, 255, .82);
   --studio-border-glass: rgba(255, 255, 255, .76);
   --studio-accent: #7f6b98;
-  --studio-blush: #f2d3e5;
-  --studio-lilac: #dfd0f0;
-  --studio-periwinkle: #efe6f6;
+  --studio-mist: #e9e8ef;
+  --studio-mist-light: #f2f1f5;
   --studio-selected-bg: #f0ebf8;
   --studio-selected-border: #7f6b98;
   --studio-radius-panel: 2px;
@@ -1931,7 +1930,7 @@ select {
   letter-spacing: .01em;
 }
 
-/* Diffuse, asymmetrical color field: white at the top, pink and lilac near the bottom. */
+/* Diffuse, asymmetrical color field: white at the top, cool neutral mist near the bottom. */
 .app[data-theme="colorwash"] {
   position: relative;
   isolation: isolate;
@@ -1949,11 +1948,11 @@ select {
   inset: 0;
   pointer-events: none;
   background-image:
-    linear-gradient(0deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, .16) 26%, rgba(255, 255, 255, .64) 72%, #fff 100%),
-    radial-gradient(138% 62% at 11% 116%, rgba(242, 211, 229, .84) 0%, rgba(242, 211, 229, .48) 43%, rgba(242, 211, 229, 0) 100%),
-    radial-gradient(116% 68% at 92% 119%, rgba(223, 208, 240, .82) 0%, rgba(223, 208, 240, .44) 45%, rgba(223, 208, 240, 0) 100%),
-    radial-gradient(80% 44% at 57% 112%, rgba(242, 219, 238, .68) 0%, rgba(242, 219, 238, 0) 100%),
-    linear-gradient(0deg, #f1e9f6 0%, #f8f5fb 44%, #fff 100%);
+    linear-gradient(0deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, .16) 26%, rgba(255, 255, 255, .68) 72%, #fff 100%),
+    radial-gradient(138% 62% at 11% 116%, rgba(233, 232, 239, .86) 0%, rgba(233, 232, 239, .48) 43%, rgba(233, 232, 239, 0) 100%),
+    radial-gradient(116% 68% at 92% 119%, rgba(226, 225, 234, .78) 0%, rgba(233, 232, 239, .4) 45%, rgba(233, 232, 239, 0) 100%),
+    radial-gradient(80% 44% at 57% 112%, rgba(233, 232, 239, .56) 0%, rgba(233, 232, 239, 0) 100%),
+    linear-gradient(0deg, #e9e8ef 0%, #f2f1f5 48%, #fff 100%);
   background-repeat: no-repeat;
   background-position: center;
   background-size: calc(100% + 96px) 100%;
@@ -2047,7 +2046,7 @@ select {
 .app[data-theme="colorwash"] .theme-trigger:active { transform: translateY(0); }
 .app[data-theme="colorwash"] .theme-indicator.colorwash {
   border-color: rgba(8, 11, 17, .18);
-  background: linear-gradient(0deg, #eadcf1 0%, #fbf7fc 60%, #fff 100%);
+  background: linear-gradient(0deg, #e9e8ef 0%, #f2f1f5 60%, #fff 100%);
 }
 .app[data-theme="colorwash"] .theme-dropdown,
 .app[data-theme="colorwash"] .dropdown {
@@ -2082,7 +2081,7 @@ select {
 .app[data-theme="colorwash"] .theme-option-colorwash {
   border-color: rgba(8, 11, 17, .1);
   background:
-    linear-gradient(0deg, #eadcf1 0%, #fbf7fc 60%, #fff 100%);
+    linear-gradient(0deg, #e9e8ef 0%, #f2f1f5 60%, #fff 100%);
 }
 .app[data-theme="colorwash"] .theme-option-copy strong { color: var(--studio-ink); font-size: 12px; font-weight: 600; }
 .app[data-theme="colorwash"] .theme-option-copy small { color: var(--studio-muted); font-size: 10px; }
@@ -3064,14 +3063,14 @@ html, body, #root { width: 100%; height: 100%; min-height: 0; overflow: hidden; 
 }
 .app[data-theme="colorwash"] .artboard-space {
   margin: 12px 14px 14px;
-  border: 1px solid rgba(255, 255, 255, .56);
-  border-radius: var(--studio-radius-panel);
-  background-color: rgba(255, 255, 255, .14);
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
   background-image: radial-gradient(rgba(105, 91, 126, .3) .8px, transparent .95px);
   background-size: 20px 20px;
-  box-shadow: 0 14px 34px rgba(49, 39, 66, .075), 0 1px 0 rgba(255, 255, 255, .72) inset;
-  -webkit-backdrop-filter: blur(24px) saturate(135%);
-  backdrop-filter: blur(24px) saturate(135%);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 .app[data-theme="colorwash"] .artwork {
   opacity: 1;
