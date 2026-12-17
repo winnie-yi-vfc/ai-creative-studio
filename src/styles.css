@@ -3023,15 +3023,14 @@ html, body, #root { width: 100%; height: 100%; min-height: 0; overflow: hidden; 
 .artboard-onboarding li { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: baseline; column-gap: 14px; color: #424957; font-size: 14px; font-weight: 400; line-height: 1.65; text-align: left; }
 .artboard-onboarding li::before { content: none; }
 .onboarding-step-number { color: #9380a5; font-family: var(--studio-font-mono, monospace); font-size: 11px; font-weight: 500; line-height: 1.65; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
-.artboard-onboarding-community { appearance: none; display: flex; align-items: center; justify-content: center; gap: 5px; width: max-content; max-width: 100%; margin: 2px 0 0; padding: 0; border: 0; background: transparent; color: #70627f; font: inherit; font-size: 12px; line-height: 1.6; text-align: center; cursor: pointer; transition: color 140ms ease, transform 140ms ease; }
-.artboard-onboarding-community:hover:not(:disabled) { transform: translateY(-1px); color: #4e4260; }
-.artboard-onboarding-community:focus-visible { outline: 2px solid rgba(127, 107, 152, .65); outline-offset: 4px; }
-.artboard-onboarding-community-arrow { display: grid; place-items: center; flex: 0 0 28px; width: 28px; height: 28px; border-radius: 50%; color: #756286; transition: background-color 140ms ease, transform 140ms ease, color 140ms ease; }
-.artboard-onboarding-community:hover:not(:disabled) .artboard-onboarding-community-arrow { transform: translateX(2px); background: rgba(255, 255, 255, .48); color: #4e4260; }
+.artboard-onboarding-community { appearance: none; display: flex; align-items: center; justify-content: center; gap: 5px; width: max-content; max-width: 100%; margin: 2px 0 0; padding: 7px 12px; border: 1px solid rgba(127, 107, 152, .2); border-radius: 2px; background: rgba(255, 255, 255, .2); color: #70627f; box-shadow: 0 1px 0 rgba(255, 255, 255, .38) inset; font: inherit; font-size: 12px; line-height: 1.6; text-align: center; cursor: pointer; transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease, transform 140ms ease; }
+.artboard-onboarding .onboarding-pointer { display: inline-block; margin-left: 5px; font-size: 15px; line-height: 1; vertical-align: -1px; }
+.artboard-onboarding-community:hover:not(:disabled) { transform: translateY(-1px); border-color: rgba(110, 88, 127, .34); background: rgba(255, 255, 255, .44); color: #4e4260; box-shadow: 0 4px 12px rgba(49, 39, 66, .06); }
+.artboard-onboarding-community:focus-visible { outline: 2px solid rgba(127, 107, 152, .65); outline-offset: 3px; }
 .app[data-theme="colorwash"] .artboard-onboarding h2 { color: #20212a; }
 .app[data-theme="colorwash"] .artboard-onboarding li { color: #343b47; }
 .app[data-theme="colorwash"] .artboard-onboarding .onboarding-step-number { color: #9380a5; }
-.app[data-theme="colorwash"] .artboard-onboarding-community { color: #6d5c7d; }
+.app[data-theme="colorwash"] .artboard-onboarding-community { border-color: rgba(127, 107, 152, .2); background: rgba(255, 255, 255, .2); color: #6d5c7d; }
 @media (max-width: 760px) {
   .artboard-onboarding { width: min(100%, 440px); padding-inline: 8px; gap: 17px; }
   .artboard-onboarding h2 { font-size: 18px; }
@@ -3058,7 +3057,8 @@ html, body, #root { width: 100%; height: 100%; min-height: 0; overflow: hidden; 
 .creation-panel-heading { margin: 0 0 20px; }
 .creation-panel-heading h2 { margin: 0; color: var(--studio-ink, #242a33); font-family: var(--studio-font-display, inherit); font-size: 17px; font-weight: 600; line-height: 1.4; letter-spacing: -.01em; }
 .app[data-theme="colorwash"] .canvas-area {
-  background: rgba(237, 233, 244, .4);
+  background: var(--panel-surface);
+  box-shadow: 1px 0 0 rgba(255, 255, 255, .42) inset;
   -webkit-backdrop-filter: blur(32px) saturate(145%);
   backdrop-filter: blur(32px) saturate(145%);
 }
@@ -3218,10 +3218,8 @@ html, body, #root { width: 100%; height: 100%; min-height: 0; overflow: hidden; 
   .project-sidebar .theme-trigger-label,
   .project-sidebar .theme-indicator,
   .project-sidebar .theme-trigger > svg:last-child,
-  .artboard-onboarding-community,
-  .artboard-onboarding-community-arrow { transition: none !important; }
-  .artboard-onboarding-community:hover:not(:disabled),
-  .artboard-onboarding-community:hover:not(:disabled) .artboard-onboarding-community-arrow { transform: none !important; }
+  .artboard-onboarding-community { transition: none !important; }
+  .artboard-onboarding-community:hover:not(:disabled) { transform: none !important; }
 }
 .app[data-narrow="true"] .conversation-panel { min-height: 420px; }
 .app[data-narrow="true"] .conversation-history { max-height: 48vh; }

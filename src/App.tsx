@@ -3,7 +3,6 @@ import {
   Check,
   ChevronDown,
   Download,
-  ArrowRight,
   ArrowUp,
   FileText,
   MoreHorizontal,
@@ -2360,7 +2359,7 @@ export default function App() {
               <div className="artboard-onboarding">
                 <h2>开始创作吧 <span aria-hidden="true">🪄</span></h2>
                 <ol>
-                  <li><span className="onboarding-step-number" aria-hidden="true">01</span><span>选择或简单描述你的创作方向</span></li>
+                  <li><span className="onboarding-step-number" aria-hidden="true">01</span><span>选择或简单描述你的创作方向 <span className="onboarding-pointer" aria-hidden="true">👉</span></span></li>
                   <li><span className="onboarding-step-number" aria-hidden="true">02</span><span>AI 帮你补充灵感，一起完善想法</span></li>
                   <li><span className="onboarding-step-number" aria-hidden="true">03</span><span>用自然语言，随时微调作品</span></li>
                 </ol>
@@ -2373,9 +2372,6 @@ export default function App() {
                   onClick={openCommunityView}
                 >
                   <span>✨ 前往社区，寻找灵感或发布你的创作～</span>
-                  <span className="artboard-onboarding-community-arrow" aria-hidden="true">
-                    <ArrowRight size={17} aria-hidden="true" />
-                  </span>
                 </button>
               </div>
             ) : (
