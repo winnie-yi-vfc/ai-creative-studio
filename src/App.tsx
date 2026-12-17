@@ -2385,6 +2385,18 @@ export default function App() {
               </div>
             )}
 
+            {showSelectedArtwork && selected && !loading && !showVersionTool && (
+              <button
+                type="button"
+                className="canvas-add-to-chat"
+                aria-label={`添加版本 ${selected.number} 到对话`}
+                onClick={() => useVersionAsReference(selected)}
+              >
+                <ImagePlus size={14} aria-hidden="true" />
+                <span>添加到对话</span>
+              </button>
+            )}
+
             {showGenerationOverlay && (
               <div
                 className={`generation-overlay ${colorwashMotion ? `motion-presence ${loading ? "is-open" : "is-closing"}` : ""}`}

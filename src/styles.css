@@ -591,6 +591,31 @@ select {
 .version-add-to-chat:focus-visible { background: #fff; color: #49365d; box-shadow: 0 3px 10px rgba(42, 33, 54, .24); outline: none; }
 .version-add-to-chat:focus-visible { outline: 2px solid #6e587f; outline-offset: 2px; }
 .version-add-to-chat:disabled { opacity: .46; cursor: not-allowed; }
+.canvas-add-to-chat {
+  position: absolute;
+  z-index: 5;
+  right: 12px;
+  bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 7px 11px;
+  border: 1px solid rgba(255, 255, 255, .84);
+  background: rgba(255, 255, 255, .76);
+  color: #584a68;
+  box-shadow: 0 4px 14px rgba(49, 39, 66, .12), 0 1px 0 rgba(255, 255, 255, .8) inset;
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  backdrop-filter: blur(18px) saturate(145%);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+}
+.canvas-add-to-chat:hover { transform: translateY(-1px); background: rgba(255, 255, 255, .95); color: #3e334d; box-shadow: 0 7px 20px rgba(49, 39, 66, .17); }
+.canvas-add-to-chat:focus-visible { outline: 2px solid #6e587f; outline-offset: 3px; }
 .version-select > span {
   display: flex;
   justify-content: space-between;
@@ -3179,9 +3204,11 @@ html, body, #root { width: 100%; height: 100%; min-height: 0; overflow: hidden; 
   .app[data-theme] .ai-details-card .preference-options button.is-generating,
   .preference-option-copy.is-typing { animation: none !important; transform: none !important; clip-path: none !important; opacity: 1 !important; }
   .version-thumb,
-  .version-add-to-chat { transition: none !important; }
+  .version-add-to-chat,
+  .canvas-add-to-chat { transition: none !important; }
   .app[data-theme="colorwash"] .version-item:hover .version-thumb,
-  .app[data-theme="colorwash"] .version-item:hover .version-add-to-chat { transform: none !important; }
+  .app[data-theme="colorwash"] .version-item:hover .version-add-to-chat,
+  .canvas-add-to-chat:hover { transform: none !important; }
   .app[data-theme],
   .project-sidebar,
   .sidebar-projects,
