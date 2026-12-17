@@ -3,7 +3,7 @@
 ## Visual modes
 
 - **简洁** — the existing neutral interface.
-- **浅彩渐变** — 默认视觉风格，以白色渐隐到中性灰紫雾面的底图、Noomo 几何感字体和克制的像素细节构成。两种模式共用相同布局、内容和交互。
+- **浅彩渐变** — 默认视觉风格，以白色渐隐到中性灰紫雾面的底图、系统字体栈和克制的像素细节构成。两种模式共用相同布局、内容和交互。
 - The sidebar's style control stores the preference in browser storage under `acs-ui-theme-v2`. New users see 浅彩渐变 by default; a style change never alters project or artwork data.
 
 ## Color and material
@@ -28,7 +28,7 @@ Keep the workspace wrapper transparent and unfiltered. Apply glass once to each 
 
 ## Typography and component shape
 
-- Display Latin: Space Grotesk. Technical labels and numeric metadata: IBM Plex Mono. Chinese body and headings: Noto Sans SC.
+- The `简洁` theme retains its existing Noto Sans SC stack. `浅彩渐变` uses a native system UI stack for Latin and Chinese, with the operating system's monospace stack for technical labels and numeric metadata.
 - Chinese body copy: 14 px, regular, about 1.68 line-height, subtle tracking. Field labels: 13 px/500–600. The primary direction section uses 15 px/600. AI preferences use a pale pink-purple glass panel, a 14 px/600 title with one `选填` tag, and 12 px glass choice chips. Keep the color restrained and avoid additional explanation labels.
 - Panels, cards, controls, tags, preview images, and dropdowns use a consistent 2 px corner radius. Radio indicators retain their conventional circular shape.
 - The empty canvas places content directly over a blurred translucent glass surface. Keep a visible violet dot grid and a restrained edge/shadow to distinguish the stage without an opaque white fill. Keep artwork opaque, crisp, and unfiltered. Do not show placeholder size text before a type is chosen. Center onboarding as one compact group with quiet unboxed `01`–`03` markers; put a `👉` after the first instruction to point toward the creation panel. Style the community callout as a low-priority ghost button with a fine border and light fill; avoid directional arrows that could point users toward the adjacent panel. Empty-version and custom-style placeholders use neutral white/lilac surfaces. Reference-image uploads support up to 10 images at 20 MB each and retain generous padding.

@@ -1915,9 +1915,9 @@ select {
   --studio-standard: 180ms;
   --studio-slow: 220ms;
   --studio-ease: cubic-bezier(.2, .75, .2, 1);
-  --studio-font-display: "Space Grotesk", "Noto Sans SC", -apple-system, sans-serif;
-  --studio-font-body: "Noto Sans SC", "Space Grotesk", -apple-system, sans-serif;
-  --studio-font-mono: "IBM Plex Mono", "Noto Sans SC", Menlo, monospace;
+  --studio-font-display: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --studio-font-body: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --studio-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   --line: var(--studio-line);
   --muted: var(--studio-muted);
   --ink: var(--studio-ink);
@@ -2781,6 +2781,7 @@ html, body, #root { width: 100%; height: 100%; min-height: 0; overflow: hidden; 
 .sidebar-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 52px; flex: 0 0 auto; }
 .sidebar-brand { display: flex; align-items: center; flex: 1 1 auto; min-width: 0; }
 .sidebar-brand strong { min-width: 0; max-width: 100%; overflow: hidden; font-family: "Space Grotesk", "IBM Plex Mono", "Noto Sans SC", sans-serif; font-size: 12.5px; font-weight: 700; line-height: 1.2; letter-spacing: .045em; white-space: nowrap; text-overflow: clip; transition: opacity 140ms ease, max-width 220ms cubic-bezier(.2, .75, .25, 1), transform 220ms cubic-bezier(.2, .75, .25, 1), visibility 0s linear 220ms; }
+.app[data-theme="colorwash"] .sidebar-brand strong { font-family: var(--studio-font-display); }
 .sidebar-toggle, .sidebar-history-toggle { flex: 0 0 auto; display: grid; place-items: center; width: 28px; height: 32px; padding: 0; border: 1px solid transparent; background: transparent; color: #4c5561; }
 .sidebar-toggle:hover, .sidebar-history-toggle:hover { border-color: rgba(8, 11, 17, .12); background: rgba(255, 255, 255, .55); }
 .app[data-theme] .sidebar-new-project.button.primary { flex: 0 0 40px; display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 40px; min-height: 40px; padding: 8px; font-size: 13px; }
@@ -2801,6 +2802,7 @@ html, body, #root { width: 100%; height: 100%; min-height: 0; overflow: hidden; 
 .sidebar-project-copy { display: grid; gap: 4px; min-width: 0; }
 .sidebar-project-copy strong { overflow: hidden; font-size: 12px; font-weight: 500; line-height: 1.4; white-space: nowrap; text-overflow: ellipsis; }
 .sidebar-project-copy small { color: #626b79; font-family: "IBM Plex Mono", "Noto Sans SC", monospace; font-size: 10px; line-height: 1.35; white-space: nowrap; }
+.app[data-theme="colorwash"] .sidebar-project-copy small { font-family: var(--studio-font-mono); }
 .sidebar-footer { flex: 0 0 auto; margin-top: auto; padding-top: 12px; border-top: 1px solid rgba(8, 11, 17, .1); }
 .sidebar-community { display: flex; align-items: center; gap: 7px; width: 100%; height: 40px; min-height: 40px; margin-bottom: 8px; padding: 8px; border: 1px solid transparent; background: transparent; color: #4c5561; font-family: var(--studio-font-body, inherit); font-size: 12px; font-weight: 500; line-height: 1.3; letter-spacing: .01em; text-align: left; transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease; }
 .sidebar-community:hover { border-color: rgba(8, 11, 17, .1); background: rgba(255, 255, 255, .55); }
@@ -2993,6 +2995,7 @@ html, body, #root { width: 100%; height: 100%; min-height: 0; overflow: hidden; 
 .sidebar-project-title-row { display: flex; align-items: center; gap: 5px; min-width: 0; }
 .sidebar-project-title-row strong { min-width: 0; }
 .sidebar-copy-badge { display: inline-flex; align-items: center; flex: 0 0 auto; padding: 1px 3px; border: 1px solid rgba(116, 109, 137, .24); background: rgba(242, 240, 247, .76); color: #716984; font-family: "IBM Plex Mono", monospace; font-size: 8px !important; font-weight: 500; line-height: 1.25 !important; }
+.app[data-theme="colorwash"] .sidebar-copy-badge { font-family: var(--studio-font-mono); }
 .sidebar-project-copy .sidebar-copy-badge { white-space: nowrap; }
 .sidebar-project-actions { position: relative; display: grid; place-items: center; flex: 0 0 28px; width: 28px; }
 .sidebar-project-menu-trigger { display: grid; place-items: center; width: 28px; height: 30px; padding: 0; border: 1px solid transparent; background: transparent; color: #737a83; opacity: .62; transition: opacity 140ms ease, border-color 140ms ease, background-color 140ms ease; }
@@ -3056,11 +3059,12 @@ html, body, #root { width: 100%; height: 100%; min-height: 0; overflow: hidden; 
 .creation-panel-heading { margin: 0 0 20px; }
 .creation-panel-heading h2 { margin: 0; color: var(--studio-ink, #242a33); font-family: var(--studio-font-display, inherit); font-size: 17px; font-weight: 600; line-height: 1.4; letter-spacing: -.01em; }
 .app[data-theme="colorwash"] .canvas-area {
-  background: var(--panel-surface);
-  box-shadow: 1px 0 0 rgba(255, 255, 255, .42) inset;
+  background: rgba(240, 240, 245, .62);
+  box-shadow: none;
   -webkit-backdrop-filter: blur(32px) saturate(145%);
   backdrop-filter: blur(32px) saturate(145%);
 }
+.app[data-theme="colorwash"] .side-panel { border-left-color: var(--studio-line); }
 .app[data-theme="colorwash"] .artboard-space {
   margin: 12px 14px 14px;
   border: 0;
